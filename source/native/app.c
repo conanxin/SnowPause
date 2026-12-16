@@ -1,4 +1,4 @@
-// SnowPause 0.2.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.3.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -166,6 +166,11 @@ static void drawMargins(float dt) {
         if (mask)
             s->edges[0] =
                 (Edge){r.left - corner.x, r.top - corner.y, r.right - corner.x, r.bottom - corner.y, 0};
+        POINT cur;
+        if (GetCursorPos(&cur))
+            pointerAt(s, cur.x - corner.x, cur.y - corner.y, dt);
+        s->elapsed = snow.elapsed - dt;
+        s->level = snow.level;
         drawSnow(s, dt);
         SIZE area = {s->width, s->height};
         BLENDFUNCTION blend = {AC_SRC_OVER, 0, 225, AC_SRC_ALPHA};
@@ -259,6 +264,9 @@ static void refresh(void) {
         SetTimer(panel, FRAME, framePeriod(), NULL);
     float dt = tick > lastStep ? fminf((tick - lastStep) * .001f, .16f) : 0.f;
     lastStep = tick;
+    POINT cur;
+    if (GetCursorPos(&cur))
+        pointerAt(&snow, cur.x - work.left, cur.y - work.top, dt);
     drawSnow(&snow, dt);
     drawMargins(dt);
     POINT dest = {work.left, work.top}, zero = {0};
@@ -325,6 +333,7 @@ static void post(LPCWSTR msg) {
     if (web && loaded)
         ICoreWebView2_PostWebMessageAsString(web, msg);
 }
+#include "buddy.h"
 static void trayIcon(BOOL init) {
     tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     LPCWSTR labels[] = {L"准备专注", L"专注中", L"暂停", L"休息", L"休息结束"};
@@ -362,6 +371,7 @@ static void menu(void) {
     if (!snow.phase && !wide)
         AppendMenuW(m, MF_STRING, 6, L"试玩 15 秒");
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
+    AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, 5, L"退出");
     SetForegroundWindow(panel);
@@ -378,16 +388,28 @@ static void menu(void) {
         post(L"hideSnow");
     if (id == 6)
         post(L"demo");
+    if (id == 7) {
+        showPanel(TRUE);
+        post(L"sculpt");
+    }
     if (id == 5)
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
+    int op, val;
+    if (swscanf(msg, L"sculpt %d %d", &op, &val) == 2) {
+        if (op >= 1 && op <= 8 && val >= -10 && val <= 10)
+            buddyAction(op, val);
+        return;
+    }
     int ph, lev, sty, zone, left, contrast = 1;
     if (swscanf(msg, L"state %d %d %d %d %d %d", &ph, &lev, &sty, &zone, &left, &contrast) >= 5) {
         if (contrast < 0 || contrast > 2 || ph < 0 || ph > 4 || lev < 0 || lev > 10000 || sty < 0 ||
             sty > 3 || zone < 0 || zone > 3 || left < 0 || left > 7200)
             return;
         int prev = snow.phase, oldMode = snow.mode;
+        if (ph == 1 && prev != 1 && prev != 2)
+            resetDrifts(&snow);
         snow.contrast = contrast;
         snow.phase = ph;
         snow.level = lev * .0001f;
@@ -399,6 +421,7 @@ static void command(LPCWSTR msg) {
         trayIcon(FALSE);
     } else if (!wcscmp(msg, L"ready")) {
         loaded = TRUE;
+        buddyStatus();
         KillTimer(panel, 41);
     } else if (!wcscmp(msg, L"drag"))
         PostMessageW(panel, DRAG, 0, 0);
@@ -549,6 +572,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             clearLayer();
             schedule();
             resizePanel(TRUE);
+            putBuddy();
         }
         return 0;
     case WM_SETTINGCHANGE:
@@ -556,9 +580,14 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             clearLayer();
             schedule();
             resizePanel(FALSE);
+            putBuddy();
         }
         break;
     case WM_TIMER:
+        if (a == BUDDY_FRAME)
+            buddyFrame();
+        if (a == HEARTBEAT)
+            buddyPulse();
         if (a == FRAME)
             refresh();
         if (a == HEARTBEAT && snow.phase && snow.phase != 2 && snow.phase != 4)
@@ -569,11 +598,13 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_WTSSESSION_CHANGE:
         if (a == WTS_SESSION_LOCK) {
             locked = TRUE;
+            buddyPulse();
             post(L"suspend");
             schedule();
         }
         if (a == WTS_SESSION_UNLOCK) {
             locked = FALSE;
+            buddyPulse();
             schedule();
         }
         return 0;
@@ -607,6 +638,15 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         return 0;
     case WM_DESTROY:
         quitting = TRUE;
+        KillTimer(w, BUDDY_FRAME);
+        if (pal.window) {
+            if (pal.fallen) {
+                pal.stage = 0;
+                storeBuddy();
+            }
+            DestroyWindow(pal.window);
+        }
+        releaseBuddy();
         WTSUnRegisterSessionNotification(w);
         if (hasTray)
             Shell_NotifyIconW(NIM_DELETE, &tray);
@@ -709,6 +749,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
     else {
         wcscat(data, L"\\SnowPause");
         CreateDirectoryW(data, NULL);
+        initBuddy(data);
         wcscat(data, L"\\WebView");
         if (FAILED(create(NULL, data, NULL, &env)))
             fail();

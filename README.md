@@ -1,6 +1,6 @@
 # 雪间 · SnowPause
 
-一个给 Windows 用的桌面番茄钟。专注时，雪落在窗口上沿。休息时，积雪慢慢融化，你可以在雪地里写字，留下一张贺卡。
+一个给 Windows 用的桌面番茄钟。专注时，雪落在窗口上沿。休息时，积雪慢慢融化，你可以拖动雪球堆一位小伙伴，或者在雪地里写字，留下一张贺卡。
 
 **[下载 Windows x64 最新版](https://github.com/conanxin/SnowPause/releases/latest)**　·　[构建说明](source/BUILD.md)　·　[反馈问题](https://github.com/conanxin/SnowPause/issues)　·　[MIT](LICENSE)
 
@@ -8,6 +8,26 @@
 <img src="docs/timer.png" width="390" alt="雪间主面板，雪夜木屋、25 分钟计时器与专注按钮">
 <img src="docs/settings.png" width="390" alt="桌面雪景，展示四种雪、三档对比度与四种显示范围">
 </p>
+
+## 在桌面上堆一位雪人
+
+打开「堆雪人」，选两层或三层、挑一个造型，点「放下第一颗雪球」。从面板旁边的雪球开始，按住鼠标左右滚动，或直接点击加一层。堆好后，单击打招呼，拖动换位置，右键可以换装、缩放和推倒。位置、大小与装扮会自动保留。
+
+<p>
+<img src="docs/snowman.png" width="380" alt="雪人面板里的三套装扮、身形、缩放和穿透设置">
+</p>
+
+默认每次保留一位。若遮住了工作区，打开「雪人也穿透鼠标」，此时仍能从面板操作。推倒会移除这位雪人。桌面雪花始终允许鼠标穿透。
+
+## 窗沿上的雪
+
+- 风向和风力会变化。近处的细雪和粉雪有旋转的六枝结晶，远处的雪粒更小更淡。雪量由疏到密，鼠标会带动附近的粒子。
+- 每个窗沿独立记录雪面起伏。慢慢移动窗口，雪跟着走。快速拖动，部分积雪会抖落。把鼠标沿着窗沿的雪快速划过，可以扫开一条缺口。
+- 专注进度决定基础雪厚，实际飘落的雪粒对落点附近增厚。休息时停雪、融化。浏览器版只提供基本天气预览，桌面互动需运行 Windows 版。
+
+<img src="docs/banks.png" width="700" alt="实机同一窗口从初雪、积雪到快拖抖落和鼠标扫雪后的五个时刻">
+
+[与原版 Snow Focus 的功能对照及尚待补齐的部分](docs/COMPARISON.md)
 
 ## 第一次使用
 
@@ -39,7 +59,7 @@
 - 拖动顶部插画移动面板。减号收进托盘，左键恢复，右键开始、暂停、继续或隐藏雪景。再次运行程序可以唤回已有实例。
 - 细雪、粉雪、霰粒、风雪各有不同速度和轨迹。落雪、壁炉、松林风声三条环境音可叠加。
 - 空闲或休息时，打开「雪地写字」，画完后生成并保存 PNG。退出前请先保存笔迹。
-- 无需账号。设置和当日统计保存在本机 WebView2 数据目录 `%LOCALAPPDATA%\SnowPause`，默认不设置开机自启。
+- 无需账号。设置、当日统计和雪人配置保存在本机目录 `%LOCALAPPDATA%\SnowPause`，默认不设置开机自启。
 
 ## 开发
 
@@ -56,7 +76,7 @@ Linux 或 WSL 可运行 `bash source/build.sh`。输出目录为 `source/out`。
 
 ## English
 
-SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
+SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build a snowman, dress it, drag it around or sweep snow from a window ledge. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
 
 ## 致谢
 

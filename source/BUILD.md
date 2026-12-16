@@ -36,3 +36,6 @@ node qa/embedded.mjs
 - prototype/src/Write.jsx 提供深度图、笔迹回放、贺卡编码和导出。
 - prototype/src/snow.jsx 仅渲染插画中的雪和浏览器预览。
 - pack.mjs 将 Vite 构建结果打包成离线单文件。
+
+- native/buddy.h 管理雪人的独立窗口、鼠标操作、本地布局保存及全屏隐藏。native/sculpt.h 提供程序绘制的雪人造型。
+- native/weather_test.c 还覆盖了落点沉积、窗口移动、扫雪、暂停和两种身形的像素测试。请使用 64 位环境构建。

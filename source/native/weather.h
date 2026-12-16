@@ -6,14 +6,32 @@
 #define MAX_EDGES 96
 #define MAX_FLAKES 680
 typedef struct {
-    float x, y, z, angle;
+    float x, y, z, angle, vx, spin;
 } Particle;
 typedef struct {
     int l, t, r, b;
     unsigned seed;
 } Edge;
+// Heights are stored in window-local coordinates, never screen coordinates.
+#define DRIFT_SAMPLES 512
+#define MAX_PUFFS 112
+typedef struct {
+    unsigned key, seen, measured;
+    int x0, y0, lastWidth;
+    float excess[DRIFT_SAMPLES];
+} Drift;
+typedef struct {
+    float x, y, dx, dy, life;
+    int chunk;
+    unsigned origin;
+} Puff;
 typedef struct {
     int width, height, count;
+    float elapsed, mx, my, mouseSpeed, mouseDX;
+    int mouseValid;
+    unsigned tick, puffNext;
+    Drift drifts[MAX_EDGES + 1];
+    Puff puffs[MAX_PUFFS];
     uint32_t *pixels;
     int phase, style, mode, compact, contrast, side;
     float scale, level;
@@ -26,8 +44,19 @@ static void resetFlake(Weather *s, Particle *p, int start) {
     p->y = start ? random01() * s->height : -4;
     p->angle = random01() * 6.28f;
     p->z = random01();
+    p->vx = 0;
+    p->spin = (random01() - .5f) * 1.6f;
+}
+static void resetDrifts(Weather *s) {
+    s->elapsed = 0;
+    s->mouseValid = 0;
+    s->tick = 0;
+    memset(s->drifts, 0, sizeof(s->drifts));
+    memset(s->puffs, 0, sizeof(s->puffs));
 }
 static void seedSnow(Weather *s) {
+    memset(s->puffs, 0, sizeof(s->puffs));
+    s->mouseValid = 0;
     for (int i = 0; i < MAX_FLAKES; i++)
         resetFlake(s, s->flakes + i, 1);
 }
@@ -57,91 +86,327 @@ static uint32_t flakeColor(float distance, float radius, float z, float scale, i
     unsigned B = (unsigned)((255.f * core + 167.f * rim) * fade + .5f);
     return (A << 24) | (R << 16) | (G << 8) | B;
 }
-static void paintBank(Weather *s, Edge r, int prior, float depth) {
-    if (s->level < .001f || r.t < 2 || r.t > s->height)
+static float sat(float x) { return fminf(1, fmaxf(0, x)); }
+static void pointerAt(Weather *s, float x, float y, float dt) {
+    float d = s->mouseValid ? hypotf(x - s->mx, y - s->my) : 0;
+    s->mouseSpeed = d / fmaxf(.01f, dt) / s->scale;
+    s->mouseDX = s->mouseValid ? x - s->mx : 0;
+    s->mx = x;
+    s->my = y;
+    s->mouseValid = 1;
+}
+static Drift *driftFor(Weather *s, unsigned key) {
+    Drift *slot = s->drifts;
+    for (int i = 0; i <= MAX_EDGES; i++) {
+        Drift *b = &s->drifts[i];
+        if (b->key == key && b->seen) {
+            slot = b;
+            break;
+        }
+        if (b->seen < slot->seen)
+            slot = b;
+    }
+    if (slot->key != key || !slot->seen) {
+        memset(slot, 0, sizeof(*slot));
+        slot->key = key;
+    }
+    slot->seen = s->tick;
+    return slot;
+}
+static void spray(Weather *s, float x, float y, int n, float strength, unsigned origin) {
+    for (int j = 0; j < n; j++) {
+        Puff *p = &s->puffs[s->puffNext++ % MAX_PUFFS];
+        *p = (Puff){x,
+                    y,
+                    (random01() - .5f) * strength * s->scale,
+                    -(14 + random01() * strength * .6f) * s->scale,
+                    .26f + .35f * random01(),
+                    0,
+                    origin};
+    }
+}
+typedef struct {
+    Edge edge;
+    Drift *bank;
+    int samples;
+    float depth;
+} Shelf;
+static Shelf shelf(Weather *s, Edge e, float depth) {
+    int n = (int)fminf(DRIFT_SAMPLES, fmaxf(3, (e.r - e.l) / (3.6f * s->scale)));
+    return (Shelf){e, driftFor(s, e.seed), n, depth};
+}
+static float sampleIndex(Shelf *b, float x) {
+    return sat((x - b->edge.l) / (float)(b->edge.r - b->edge.l)) * (b->samples - 1);
+}
+static float snowHeight(Weather *s, Shelf *b, float x) {
+    Edge r = b->edge;
+    float q = sampleIndex(b, x);
+    int i = (int)q;
+    float t = q - i;
+    float bump = b->bank->excess[i];
+    if (i + 1 < b->samples)
+        bump += t * (b->bank->excess[i + 1] - bump);
+    float u = (x - r.l) / s->scale, k = (float)(r.seed % 159);
+    float round = sat(fminf(u, (r.r - x) / s->scale) / 11.f);
+    float noise =
+        .82f + .117f * sinf(u * .042f + k) + .061f * sinf(u * .097f + k) + .028f * cosf(u * .391f + k);
+    float soften = s->phase == 3 ? sat(1.5f * s->level) : 1.f;
+    float base = b->depth * (.58f * s->level + .42f * s->level * s->level) * noise;
+    return fminf(b->depth * 1.32f, fmaxf(0, base + bump * soften)) * s->scale * sqrtf(round);
+}
+static void addSnow(Shelf *b, float x, float amount) {
+    int k = (int)(sampleIndex(b, x) + .5f);
+    for (int i = k - 3; i <= k + 3; i++)
+        if (i >= 0 && i < b->samples) {
+            float *v = b->bank->excess + i;
+            *v = fminf(b->depth * .34f, *v + amount * (1 - .24f * abs(k - i)));
+        }
+}
+// Shear follows *changes* in the ledge location. Resizes, long absences and
+// replacement windows re-anchor their profiles without simulating a throw.
+static void shed(Weather *s, Shelf *b, int prior) {
+    Drift *p = b->bank;
+    Edge e = b->edge;
+    int dx = e.l - p->x0, dy = e.t - p->y0, w = e.r - e.l;
+    int continuous = p->measured && s->tick - p->measured <= 2 && abs(p->lastWidth - w) <= 3;
+    p->measured = s->tick;
+    p->x0 = e.l;
+    p->y0 = e.t;
+    p->lastWidth = w;
+    if (!continuous || s->phase != 1 || e.seed == 0xffffffffu || e.t <= 0)
         return;
-    float max = depth * s->scale * powf(s->level, .78f), k = (float)(r.seed % 159);
-    int left = r.l < 0 ? 0 : r.l, right = r.r > s->width ? s->width : r.r;
-    for (int x = left; x < right; x++) {
-        float u = (x - r.l) / s->scale;
-        float slope = fminf(1.f, fminf(u, (r.r - x) / s->scale) / 9.f);
-        float noise =
-            .82f + .12f * sinf(u * .042f + k) + .057f * sinf(u * .097f + k) + .025f * cosf(u * .391f + k);
-        int n = (int)(max * slope * noise + .5f);
-        if (n < 1 || hiddenAt(s, x, r.t - 1, prior))
+    float step = hypotf(dx, dy * 1.2f) / s->scale;
+    if (step < 28 || step > 680)
+        return;
+    float force = sat((step - 28) / 110.f);
+    for (int i = 2; i < b->samples - 2; i++) {
+        float f = (float)i / (b->samples - 1), x = e.l + w * f;
+        float h = snowHeight(s, b, x);
+        if (h < 1.4f || hiddenAt(s, x, e.t - 1, prior))
             continue;
-        for (int j = 0; j < n && j < r.t; j++) {
-            int y = r.t - j - 1;
-            if (j > 0 && hiddenAt(s, x, y, prior))
-                break;
-            s->pixels[(size_t)y * s->width + x] = j == n - 1 ? (s->contrast == 2   ? 0xea6195c3u
-                                                                : s->contrast == 1 ? 0xd46e97bau
-                                                                                   : 0xb47c97afu)
-                                                             : (j < n / 4 ? 0xf2c3d7ebu : 0xfbf0f7fbu);
+        float bend = .5f + .5f * sinf(i * .27f + (float)(e.seed % 123));
+        float removed = h * force * (.14f + .38f * bend + .13f * (dx > 0 ? 1 - f : f));
+        p->excess[i] -= removed / s->scale;
+        if (removed > 1.1f * s->scale && i % 5 == 0) {
+            Puff *bit = &s->puffs[s->puffNext++ % MAX_PUFFS];
+            *bit = (Puff){x - dx,
+                          e.t - dy - h,
+                          dx * .083f + (random01() - .5f) * 28 * s->scale,
+                          (random01() * 32 - 11) * s->scale,
+                          .55f + .36f * random01(),
+                          1,
+                          e.seed};
         }
     }
 }
+static void settle(Weather *s, Shelf *b, float dt, int prior) {
+    shed(s, b, prior);
+    float *a = b->bank->excess;
+    Edge e = b->edge;
+    for (int i = 1; i < b->samples; i++) {
+        float diff = a[i] - a[i - 1];
+        float moved = diff * dt * .42f + copysignf(fmaxf(0, fabsf(diff) - 1.55f), diff) * .28f;
+        a[i] -= moved;
+        a[i - 1] += moved;
+    }
+    if (s->phase != 1 || !s->mouseValid || s->mouseSpeed < 65 || s->mx < e.l || s->mx >= e.r)
+        return;
+    if (hiddenAt(s, (int)s->mx, (int)s->my, prior))
+        return;
+    float h = snowHeight(s, b, s->mx);
+    if (h < 1 || s->my < e.t - h - 8 * s->scale || s->my > e.t + 3 * s->scale)
+        return;
+    float radius = 27 * s->scale;
+    for (int i = 0; i < b->samples; i++) {
+        float x = e.l + (e.r - e.l) * (float)i / (b->samples - 1);
+        float f = sat(1 - fabsf(x - s->mx) / radius);
+        a[i] -= snowHeight(s, b, x) * f * .93f / s->scale;
+    }
+    float ridge = s->mx + copysignf(radius * 1.15f, s->mouseDX);
+    if (ridge > e.l && ridge < e.r)
+        addSnow(b, ridge, .19f * h / s->scale);
+    spray(s, s->mx, e.t - h, 13, 105, e.seed);
+}
+static void paintBank(Weather *s, Shelf *b, int prior) {
+    Edge r = b->edge;
+    if (r.t < 1 || r.t > s->height)
+        return;
+    int left = r.l < 0 ? 0 : r.l, right = r.r > s->width ? s->width : r.r;
+    for (int x = left; x < right; x++) {
+        if (hiddenAt(s, x, r.t - 1, prior))
+            continue;
+        float h = snowHeight(s, b, x);
+        int n = (int)(h + .5f);
+        for (int j = 0; j < n && j < r.t; j++) {
+            int y = r.t - j - 1;
+            if (j && hiddenAt(s, x, y, prior))
+                break;
+            float f = (float)j / n;
+            uint32_t color = f < .13f   ? 0xe680a6cbu
+                             : f < .26f ? 0xf5b3cfeau
+                             : f < .55f ? 0xfcd8e9f8u
+                                        : 0xfff3faffu;
+            if (j == n - 1)
+                color = s->contrast == 2 ? 0xe977a5d0u : s->contrast ? 0xd47b9ec1u : 0xb47795adu;
+            else if (j == n - 2 || ((x * 17 + j * 31) % 93 == 1 && f > .4f))
+                color = 0xffffffffu;
+            s->pixels[(size_t)y * s->width + x] = color;
+        }
+    }
+}
+static void paintFlake(Weather *s, float cx, float cy, float z, float angle, float fade, int puff, int mask) {
+    float scale = s->scale;
+    int crystal = !puff && s->style < 2 && z > .82f;
+    float radius = (puff == 2 ? 2.45f
+                    : puff    ? .86f
+                              : (.71f + z * (s->style == 1 ? 2.25f : 1.77f) + .13f * s->contrast)) *
+                   scale;
+    float arm = crystal ? (4.95f + 8.f * (z - .82f) + (s->style == 1 ? 1.1f : 0)) * scale : radius;
+    int reach = (int)ceilf(arm + 1.6f * scale + 1);
+    float ca = cosf(angle), sa = sinf(angle);
+    int ox = (int)cx, oy = (int)cy;
+    for (int dy = -reach; dy <= reach; dy++)
+        for (int dx = -reach; dx <= reach; dx++) {
+            int y = oy + dy, x = ox + dx + (s->style == 3 && !puff ? dy : 0);
+            if (y < 0 || y >= s->height || x < 0 || x >= s->width)
+                continue;
+            float u = ox + dx - cx, v = y - cy, dist = sqrtf(u * u + v * v);
+            if (dist > arm + 1.5f * scale + .5f)
+                continue;
+            if (crystal) {
+                // Fold into a 60 degree sector. A central rib and a pair of short forks.
+                float a = fabsf(ca * u + sa * v), b = fabsf(ca * v - sa * u);
+                if (b > .57735f * a) {
+                    float tmp = a * .5f + .8660254f * b;
+                    b = fabsf(.8660254f * a - .5f * b);
+                    a = tmp;
+                }
+                float rib = fmaxf(b, a - arm);
+                float fork =
+                    fmaxf(fabsf((a - .50f * arm) - b) * .7071f, fmaxf(b - .27f * arm, .47f * arm - a));
+                float d = fminf(rib - .59f * scale, fork - .4f * scale);
+                dist = radius + fminf(d, dist - 1.08f * scale);
+            }
+            if (s->mode == 0 && hiddenAt(s, x, y, mask))
+                continue;
+            uint32_t color = flakeColor(dist, radius, z, crystal ? scale * .59f : scale, s->contrast, fade);
+            uint32_t *dst = s->pixels + (size_t)y * s->width + x;
+            if ((color >> 24) > (*dst >> 24))
+                *dst = color;
+        }
+}
 static void drawSnow(Weather *s, float dt) {
-    static const int rate[] = {133, 245, 164, 313}, speed[] = {31, 46, 155, 94};
+    static const int rate[] = {135, 228, 165, 293}, speed[] = {35, 44, 157, 95};
     memset(s->pixels, 0, (size_t)s->width * s->height * 4);
     if (!s->phase || s->phase == 4 || s->mode == 3)
         return;
+    if (s->phase == 2)
+        dt = 0;
+    s->tick++;
+    if (!s->tick)
+        s->tick = 1;
+    if (s->phase == 1)
+        s->elapsed += dt;
+    Shelf ledges[MAX_EDGES + 1];
+    int nledges = 0;
+    if (!s->side) {
+        if (s->mode != 1)
+            for (int i = 0; i < s->count; i++)
+                ledges[nledges++] = shelf(s, s->edges[i], 19);
+        Edge floor = {0, s->height, s->width, s->height, 0xffffffffu};
+        ledges[nledges++] = shelf(s, floor, s->compact ? 5 : (s->mode == 0 ? 13 : 17));
+        if (dt > 0)
+            for (int i = 0; i < nledges; i++)
+                settle(s, ledges + i, dt, i);
+    }
     if (s->phase == 1 || s->phase == 2) {
         int n = (int)(s->width * (double)s->height / 1000000.0 * rate[s->style] / s->scale);
-        if (n > MAX_FLAKES)
-            n = MAX_FLAKES;
-        if (n < 44)
-            n = 44;
+        n = n > MAX_FLAKES ? MAX_FLAKES : n < 44 ? 44 : n;
         if (s->compact)
             n = 36;
         if (s->side)
-            n = (int)fminf(MAX_FLAKES,
-                           fmaxf(18.f, s->height / (44.f * s->scale)) * (s->style == 0 ? 1.f : 1.35f));
+            n = (int)fminf(MAX_FLAKES, fmaxf(19, s->height / (41 * s->scale)) * (s->style ? 1.35f : 1));
+        float ramp = sat(fmaxf(s->level * 3.5f, s->elapsed / 80.f));
+        n = (int)(n * (.46f + .54f * ramp * (2 - ramp)));
+        float time = s->elapsed, wind = 9 * sinf(.49f * time) + 6 * sinf(1.11f * time + .4f);
+        if (s->style == 3)
+            wind = 83 + 31 * sinf(.75f * time) + 11 * sinf(time * 1.54f);
         for (int i = 0; i < n; i++) {
             Particle *p = s->flakes + i;
+            float old = p->y;
             if (s->phase == 1) {
-                p->y += dt * speed[s->style] * (.55f + p->z) * s->scale;
-                p->x += dt * ((s->style == 3 ? 88.f : 4.f) + sinf(p->y * .022f + p->angle) * 15.f) * s->scale;
-                if (p->y > s->height + 6)
-                    resetFlake(s, p, 0);
-                if (p->x > s->width + 4)
-                    p->x = -3;
-                if (p->x < -4)
-                    p->x = s->width + 3.f;
-            }
-            int ox = (int)p->x, oy = (int)p->y;
-            if (s->mode == 1 && oy < s->height - (int)(76 * s->scale))
-                continue;
-            if (s->mode == 0 && hiddenAt(s, ox, oy, s->count))
-                continue;
-            float fade = 1.f;
-            if (s->side) {
-                // The inner edge tapers toward the reading area.
-                int inset = s->side < 0 ? s->width - ox : ox;
-                fade = fminf(1.f, fmaxf(0.f, inset / (18.f * s->scale)));
-            }
-            float rad = (.98f + p->z * (s->style == 1 ? 2.4f : 1.72f) + .17f * s->contrast) * s->scale;
-            int reach = (int)ceilf(rad + 1.5f * s->scale + .5f);
-            for (int dy = -reach; dy <= reach; dy++)
-                for (int dx = -reach; dx <= reach; dx++) {
-                    int y = oy + dy, x = ox + dx + (s->style == 3 ? dy : 0);
-                    if (y < 0 || y >= s->height || x < 0 || x >= s->width)
-                        continue;
-                    float dist = sqrtf((float)(dx * dx + dy * dy));
-                    if (dist > rad + 1.5f * s->scale + .5f || (s->mode == 0 && hiddenAt(s, x, y, s->count)))
-                        continue;
-                    uint32_t color = flakeColor(dist, rad, p->z, s->scale, s->contrast, fade);
-                    uint32_t *dst = s->pixels + (size_t)y * s->width + x;
-                    if ((color >> 24) > (*dst >> 24))
-                        *dst = color;
+                float z = p->z;
+                p->angle += p->spin * dt;
+                float sway = sinf(p->angle + p->y * .017f / s->scale + time * .9f) * 13 +
+                             4 * sinf(time * 2 + p->angle);
+                float desired = (wind + sway) * (.62f + .68f * z);
+                p->vx += (desired - p->vx) * fminf(1, dt * (2.8f + z));
+                if (s->mouseValid && s->mouseSpeed > 28) {
+                    float x = (p->x - s->mx) / s->scale, y = (p->y - s->my) / s->scale;
+                    float reach = sat(1 - sqrtf(x * x + y * y) / 72.f);
+                    p->vx += copysignf(reach * fminf(240, s->mouseSpeed) * dt * 3.8f, x);
+                    p->vx = fminf(230, fmaxf(-230, p->vx));
                 }
+                p->x += dt * p->vx * s->scale;
+                p->y +=
+                    dt * speed[s->style] * (.38f + z * 1.22f) * s->scale * (1 + .1f * cosf(p->angle + time));
+                if (p->x > s->width + 7)
+                    p->x = -6;
+                if (p->x < -7)
+                    p->x = s->width + 6.f;
+                int target = -1;
+                float best = s->height + 1;
+                for (int j = 0; j < nledges; j++) {
+                    Shelf *b = &ledges[j];
+                    Edge r = b->edge;
+                    if (p->x < r.l || p->x >= r.r || r.t <= 0 || old > r.t || r.t > p->y + 27 * s->scale)
+                        continue;
+                    float top = r.t - snowHeight(s, b, p->x);
+                    if (p->y >= top && top < best && !hiddenAt(s, (int)p->x, (int)top - 1, j)) {
+                        best = top;
+                        target = j;
+                    }
+                }
+                if (target >= 0) {
+                    addSnow(ledges + target, p->x, (.22f + .63f * z) * (.35f + .65f * ramp));
+                    if (z > .85f && random01() < .3f)
+                        spray(s, p->x, best, 3, 36, ledges[target].edge.seed);
+                    resetFlake(s, p, 0);
+                    p->y = -8;
+                    continue;
+                }
+                if (p->y > s->height + 8)
+                    resetFlake(s, p, 0);
+            }
+            if (s->mode == 1 && p->y < s->height - 76 * s->scale)
+                continue;
+            float fade = .57f + .43f * p->z;
+            if (s->side)
+                fade *= sat((s->side < 0 ? s->width - p->x : p->x) / (18 * s->scale));
+            paintFlake(s, p->x, p->y, p->z, p->angle, fade, 0, s->count);
         }
     }
     if (s->side)
         return;
-    if (s->mode != 1)
-        for (int i = 0; i < s->count; i++)
-            paintBank(s, s->edges[i], i, 14);
-    Edge floor = {0, s->height, s->width, s->height, 11};
-    paintBank(s, floor, s->mode == 0 ? s->count : 0, s->compact ? 4 : (s->mode == 0 ? 10 : 15));
+    for (int i = 0; i < MAX_PUFFS; i++) {
+        Puff *p = s->puffs + i;
+        if (p->life <= 0)
+            continue;
+        p->dy += dt * 310 * s->scale;
+        p->x += dt * p->dx;
+        p->y += dt * p->dy;
+        p->life -= dt;
+        // Detached snow lives in front of lower windows, behind its originating surface.
+        int mask = s->count;
+        for (int j = 0; j < s->count; j++)
+            if (s->edges[j].seed == p->origin) {
+                mask = j + 1;
+                break;
+            }
+        paintFlake(s, p->x, p->y, .55f, 0, sat(p->life * 4), p->chunk ? 2 : 1, mask);
+        if (p->chunk)
+            paintFlake(s, p->x + 2.7f * s->scale, p->y + s->scale, .68f, 0, sat(p->life * 4), 2, mask);
+    }
+    for (int i = 0; i < nledges; i++)
+        paintBank(s, &ledges[i], i);
 }

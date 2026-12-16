@@ -37,6 +37,11 @@ import {
 import { ready, mix, ring } from './audio'
 import { Snow } from './snow'
 import { Write } from './Write'
+import cap from './buddy0.png'
+import pine from './buddy1.png'
+import dusk from './buddy2.png'
+const outfits = [cap, pine, dusk]
+const styles = ['莓果红帽', '松绿耳罩', '蓝莓礼帽']
 const host = window.chrome?.webview,
   native = !!host && location.protocol === 'file:'
 const send = (msg) => {
@@ -45,7 +50,7 @@ const send = (msg) => {
 const types = ['细雪', '粉雪', '霰粒', '风雪'],
   zones = [native ? '智能避让' : '桌面留白', '仅底边', '全屏飘雪', '关闭雪景']
 const contrasts = ['轻柔', '清晰', '醒目']
-const titles = { snow: '桌面雪景', sound: '环境音', time: '计时设置', info: '关于雪间' }
+const titles = { buddy: '堆雪人', snow: '桌面雪景', sound: '环境音', time: '计时设置', info: '关于雪间' }
 const tunes = ['落雪', '壁炉', '松林风声']
 const now = () => performance.now()
 function readDay() {
@@ -78,6 +83,8 @@ export function App() {
     [hidden, setHidden] = useState(false),
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
+  const [[parts, stage, look, zoom, pass], setBuddy] = useState([3, 0, 0, 100, 0])
+  const sculpt = (action, value = 0) => send(['sculpt', action, value].join(' '))
   const live = useRef(),
     notified = useRef(null),
     strokes = useRef([]),
@@ -132,6 +139,14 @@ export function App() {
     }
   }
   function key(k) {
+    if (typeof k === 'string' && k.startsWith('buddy ')) {
+      setBuddy(k.split(' ').slice(1).map(Number))
+      return
+    }
+    if (k === 'sculpt') {
+      if (!writing) nav('buddy')
+      return
+    }
     if (k === 'escape') {
       if (writing) closeWriting()
       else if (panel) nav('')
@@ -365,10 +380,25 @@ export function App() {
                     nav('sound')
                   }}
                 />
-                {rest ? (
+                {native ? (
+                  <div className="playRow">
+                    <button onClick={() => nav('buddy')}>
+                      <img src={outfits[look]} alt="" />
+                      堆雪人{stage > 0 && <small>{stage === parts ? '已完成' : stage + '/' + parts}</small>}
+                    </button>
+                    {rest ? (
+                      <span>起来走一走，喝口水</span>
+                    ) : (
+                      <button onClick={() => nav('write')} disabled={focus || paused}>
+                        <NotePencil size={19} />
+                        雪地写字
+                      </button>
+                    )}
+                  </div>
+                ) : rest ? (
                   <div className="resttip">
                     <Coffee size={21} />
-                    <span>让眼睛歇一会儿，看看远处。</span>
+                    让眼睛歇一会儿，看看远处。
                   </div>
                 ) : (
                   <Next
@@ -405,6 +435,72 @@ export function App() {
                   </button>
                   <h2>{titles[panel]}</h2>
                 </div>
+                {panel === 'buddy' && native && (
+                  <div className="workshop">
+                    <p>
+                      {stage === 0
+                        ? '选好造型，在桌面放一个雪球。'
+                        : stage < parts
+                          ? '拖动桌面雪球滚大它，或点击雪球再加一层。'
+                          : '拖动雪人可移动，点一下打招呼，右键可换装。'}
+                    </p>
+                    <div className="costumes">
+                      {styles.map((label, i) => (
+                        <button key={label} aria-pressed={look === i} onClick={() => sculpt(3, i)}>
+                          <img src={outfits[i]} alt="" />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="parts">
+                      <b>身形</b>
+                      <div className="pills">
+                        {[2, 3].map((n) => (
+                          <button
+                            key={n}
+                            aria-pressed={parts === n}
+                            disabled={!!stage}
+                            onClick={() => sculpt(8, n)}
+                          >
+                            {n === 2 ? '两层 · 圆滚滚' : '三层 · 高个子'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="step sizeStep">
+                      <b>大小</b>
+                      <button aria-label="缩小雪人" disabled={zoom <= 60} onClick={() => sculpt(4, -10)}>
+                        <Minus />
+                      </button>
+                      <span>{zoom}%</span>
+                      <button aria-label="放大雪人" disabled={zoom >= 170} onClick={() => sculpt(4, 10)}>
+                        <Plus />
+                      </button>
+                    </div>
+                    <Toggle checked={!!pass} onChange={() => sculpt(6)}>
+                      雪人也穿透鼠标
+                    </Toggle>
+                    <div className="sculptNote">
+                      {!stage
+                        ? '拖动雪球或点击加层，推倒后可重新堆。'
+                        : pass
+                          ? '鼠标穿透中，可在这里继续堆或推倒。'
+                          : stage < parts
+                            ? '已堆 ' + stage + ' / ' + parts + ' 层 · 雪球在计时面板旁'
+                            : '造型和位置会保留到下次打开。'}
+                    </div>
+                    <div className="buddyActions">
+                      {stage > 0 && (
+                        <button className="knock" onClick={() => sculpt(5)}>
+                          推倒
+                        </button>
+                      )}
+                      <button className="blue" onClick={() => (stage ? sculpt(2) : sculpt(1, parts))}>
+                        {!stage ? '放下第一颗雪球' : stage < parts ? '再堆一层' : '打个招呼'}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {panel === 'time' && (
                   <>
                     <p>每完成 4 轮专注，安排一次长休息。</p>
@@ -566,7 +662,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.2.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.3.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15

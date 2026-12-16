@@ -16,7 +16,7 @@ export function Snow({
     const el = ref.current,
       ctx = el.getContext('2d')
     const rnd = Math.random,
-      rand = () => ({ x: rnd(), y: rnd(), k: rnd(), a: rnd() * 7 })
+      rand = () => ({ x: rnd(), y: rnd(), k: rnd(), a: rnd() * 7, spin: rnd() - 0.5 })
     const flakes = Array.from({ length: small ? 60 : 510 }, rand)
     let frame = 0,
       prev = 0,
@@ -51,8 +51,14 @@ export function Snow({
           r =
             (0.65 + p.k * (type === 1 ? 2.3 : 1.6)) * (preview ? 0.88 : small ? 0.69 : 1) + 0.16 * contrast
         if (!still) {
+          p.a += dt * p.spin * 1.7
           p.y += (dt * [31, 49, 159, 93][type] * (0.55 + p.k) * (small ? 0.62 : 1)) / h
-          p.x += (dt * ((type === 3 ? 89 : 5) + Math.sin(p.y * 9 + p.a) * 17)) / w
+          p.x +=
+            (dt *
+              ((type === 3 ? 89 : 5) +
+                Math.sin(now * 0.00057) * 10 +
+                Math.sin(p.y * 9 + p.a + now * 0.00082) * 14)) /
+            w
           if (p.y > 1.01) {
             Object.assign(p, rand())
             p.y = -0.01
@@ -64,6 +70,31 @@ export function Snow({
           continue
         const edge = [0.8, 1.08, 1.45][contrast] * (small ? 0.87 : 1)
         const strength = [0.25, 0.55, 0.8][contrast] * (0.72 + 0.28 * p.k)
+        if (p.k > 0.82 && type < 2) {
+          const length = r * (small ? 1.95 : 2.3)
+          ctx.save()
+          ctx.translate(p.x * w, p.y * h)
+          ctx.rotate(p.a)
+          ctx.lineCap = 'round'
+          ctx.beginPath()
+          for (let j = 0; j < 6; j++) {
+            ctx.moveTo(0, 0)
+            ctx.lineTo(length, 0)
+            for (const sign of [-1, 1]) {
+              ctx.moveTo(0.48 * length, 0)
+              ctx.lineTo(0.73 * length, 0.25 * length * sign)
+            }
+            ctx.rotate(Math.PI / 3)
+          }
+          ctx.strokeStyle = 'rgba(57,111,167,' + strength + ')'
+          ctx.lineWidth = small ? 1.8 : 2.5
+          ctx.stroke()
+          ctx.strokeStyle = 'rgba(255,255,255,.98)'
+          ctx.lineWidth = small ? 0.85 : 1.15
+          ctx.stroke()
+          ctx.restore()
+          continue
+        }
         ctx.beginPath()
         ctx.ellipse(p.x * w, p.y * h, r, r * (type === 3 ? 2 : 1), -0.67, 0, 2 * Math.PI)
         ctx.strokeStyle = 'rgba(57,111,167,' + strength + ')'
