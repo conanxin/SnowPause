@@ -9,6 +9,24 @@
 <img src="docs/dusk.png" width="390" alt="晨昏光线下的主面板">
 </p>
 
+## v0.7.0 · 雪人乐园
+
+![Windows 实机录屏，雪松林打雪仗、冰湖畔滚雪球、极光谷围炉](docs/play.gif)
+
+在主面板点 **玩雪**，选一项活动就能开始。也可以右键一位堆好的雪人，直接选「打雪仗」「滚雪球」或「围炉取暖」。活动在桌面底边展开，鼠标能穿过场景，按键都在面板里。
+
+| 活动 | 试试这样玩 |
+| --- | --- |
+| 打雪仗 | 两人交替投出六球。落地前按「接住雪球」，看接球的雪人跳起来，手边亮起金星。漏接会溅起雪粉。 |
+| 滚雪球 | 两人来回接力，雪球越滚越大。点「加把劲」，雪球会加速一小段，再逐渐慢下来。 |
+| 围炉取暖 | 两人捧着冒热气的杯子走近篝火。点「添一把柴」，火苗变高，火星沿着热气升起。 |
+
+优先邀请同屏已经堆好的两位雪人。只有一位或者还没堆过时，会请临时伙伴来玩。切换雪松林、冰湖畔或极光谷可以保留进度。活动结束后雪人回到原位，完整玩完一轮可看成绩、再玩一轮。
+
+想一直看森林，可以把「常驻森林」放在左下角或右下角。它暂时代替木屋，关闭后恢复木屋设置。「休息开始时自动玩一轮」会按顺序轮换三种活动。两项都默认关闭。
+
+[查看面板截图](docs/park.png) · [查看实测和设计记录](docs/DEVELOPMENT.md)
+
 ## v0.6.0 · 雪人出门散步
 
 <img src="docs/walk.gif" width="780" alt="Windows 录屏，雪人向木屋跳过去、抬手、再回到起点">
@@ -115,7 +133,7 @@
 
 ## 开发
 
-[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.5.0 至 v0.6.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.5.0...v0.6.0)
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.6.0 至 v0.7.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.6.0...v0.7.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 
@@ -130,7 +148,7 @@ Linux 或 WSL 可运行 `bash source/build.sh`。输出目录为 `source/out`。
 
 ## English
 
-SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. Version 0.6 adds morning and evening light, independent display surfaces and opt-in walks for idle snowmen. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
+SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. Version 0.6 adds morning and evening light, independent display surfaces and opt-in walks for idle snowmen. Version 0.7 adds snowball fights, relay rolls and campfire breaks in a pine forest, beside a frozen lake or under an aurora. Choose 玩雪 on the main panel to try them. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
 
 ## 致谢
 
