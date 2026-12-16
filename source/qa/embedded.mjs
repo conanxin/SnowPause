@@ -22,7 +22,26 @@ w.ResizeObserver = class {
   observe() {}
   disconnect() {}
 }
-w.requestAnimationFrame = () => 1
+const frames = new Map()
+let index = 0
+w.requestAnimationFrame = (fn) => {
+  frames.set(++index, fn)
+  return index
+}
+w.cancelAnimationFrame = (id) => frames.delete(id)
+
+Object.defineProperties(w.HTMLCanvasElement.prototype, {
+  clientWidth: {
+    get() {
+      return 62
+    },
+  },
+  clientHeight: {
+    get() {
+      return 51
+    },
+  },
+})
 w.Image = Image
 w.HTMLCanvasElement.prototype.getContext = function () {
   if (!surfaces.has(this)) surfaces.set(this, createCanvas(this.width, this.height))
@@ -37,6 +56,11 @@ w.HTMLCanvasElement.prototype.getContext = function () {
 w.HTMLCanvasElement.prototype.toBlob = function (cb) {
   const b = surfaces.get(this).toBuffer('image/png')
   assert.equal(b.readUInt32BE(16), 1440)
+  if (this.closest('.calendar')) {
+    assert.equal(b.readUInt32BE(20), 540)
+    cb({ length: b.length })
+    return
+  }
   assert.equal(b.readUInt32BE(20), 1210)
   writeFileSync('qa/test-postcard.png', b)
   cb({ length: b.length })
@@ -75,6 +99,26 @@ await click('醒目')
 assert(msgs.at(-1).endsWith(' 2'))
 await click('清晰')
 assert(msgs.at(-1).endsWith(' 1'))
+await click('动态')
+assert(msgs.at(-1).startsWith('state 0 0 4 '))
+const previews = d.querySelectorAll('.kinds canvas')
+assert.equal(previews.length, 5)
+for (const [id, fn] of [...frames]) {
+  frames.delete(id)
+  fn(6500)
+}
+for (const cv of previews)
+  assert(
+    surfaces
+      .get(cv)
+      .getContext('2d')
+      .getImageData(0, 0, 62, 51)
+      .data.some((x) => x > 0),
+  )
+await click('布置冬景')
+await click('左下角')
+assert.equal(msgs.at(-1), 'scene 1 1 0 100 1')
+await click('关闭')
 await click('完成')
 await click('堆雪人')
 await click('放下第一颗雪球')
@@ -144,12 +188,21 @@ await emit('pulse')
 await check('时间到，写完再走')
 await click('返回')
 await check('开始专注')
+await click('专注日历')
+assert(!d.querySelector('.calendar a'))
+await click('上个月')
+await click('下个月')
+await click('返回')
 await click('50 分钟')
 await emit('toggle')
 time += 3000001
 await emit('pulse')
 await check('今日 1 轮 · 50 分钟')
 await emit('pulse')
+await click('专注日历')
+await check('保存雪景')
+assert(d.querySelector('.calendar a[download]').href.startsWith('blob:'))
+await click('返回')
 await click('冬日收藏')
 await check('树下有 1 份礼物')
 await click('拆礼物')

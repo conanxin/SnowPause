@@ -46,3 +46,21 @@ node qa/embedded.mjs
 - `prototype/src/winter.js` 用累计完成数与已开礼物数计算收藏。计时测试覆盖试玩、重复打开和收集第二套。
 - `qa/embedded.mjs` 测试切换雪人和群体收起、拆礼物、附邮票生成 PNG，逐像素核对返回编辑后的画布。
 - 实机可用两扇错开的窗口，让下方窗沿露在上方窗口底部以下。点「试玩 15 秒」，积雪明显后把上窗快速横移，观察下方雪层。再用 1 分钟正式专注测试发放礼物。试玩不发正式礼物。
+
+## 0.5.0 新增测试
+
+上面的命令同时覆盖下列项目。
+
+- `native/weather_test.c` 检查五种雪、动态风力和雪量的首尾、暂停、切换至仅底边时清理飞雪、眨眼与视线、灯光、脚印及八对上限。
+- `prototype/tests/clock.test.mjs` 验证带日期的旧记录、重复通知、跨年与闰年二月天数、周一排首列和每日雪景的日期种子。
+- `qa/embedded.mjs` 推进动画帧并检查五张雪景预览都有可见像素。另测冬景消息、试玩不入账、按月切换、正式完成后生成 1440 × 540 PNG 和有效下载链接。
+- 实机运行时，在纯色测试窗口上选「全屏飘雪」，播放一次 15 秒试玩。分别在开场、中后段、结束前及休息期比较同一区域。点击木屋及雪层下方的控件，确认点击能到达。再用 1 分钟自定义专注检查日历、脚印和重启恢复。
+
+冬景设置页使用已提交的两张预览图。修改 `native/village.h` 后，可在 Linux / WSL 的 source 目录使用 C 编译器与 ImageMagick 更新预览，再按上文重新构建应用。
+
+```bash
+cc -std=c11 -O2 qa/village_preview.c -lm -o /tmp/snowpause-village
+for i in 0 1; do
+  /tmp/snowpause-village "$i" | convert -size 704x352 -depth 8 rgba:- -strip "prototype/src/cabin$i.png"
+done
+```

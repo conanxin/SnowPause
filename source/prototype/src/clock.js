@@ -10,6 +10,10 @@ export const defaults = {
   zone: 0,
   contrast: 1,
   melody: [0, 0, 0],
+  cabin: 0,
+  lights: true,
+  sceneSize: 100,
+  lively: true,
   chime: true,
   auto: false,
 }

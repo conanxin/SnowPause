@@ -1106,3 +1106,171 @@ aside button {
     display: none;
   }
 }
+.kinds {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.foot .openCal {
+  color: #435e83;
+  padding-left: 0;
+  font-size: 12px;
+  text-align: left;
+}
+.drawerHead .drawMore {
+  width: auto;
+  color: #2658ad;
+  background: #e5effd;
+  padding: 5px 12px;
+  margin-left: auto;
+  font-size: 13px;
+  gap: 4px;
+}
+.decor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.decorPreview {
+  position: relative;
+  height: 139px;
+  border-radius: 14px;
+  margin: 14px 0 7px;
+  background:
+    radial-gradient(ellipse at bottom, #5174a6, transparent 60%), linear-gradient(175deg, #102c53, #294c81);
+  display: grid;
+  place-items: center;
+}
+.decorPreview img {
+  height: 136px;
+  width: auto;
+}
+.decorOptions,
+.decor .toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 51px;
+  min-height: 51px;
+  font-size: 14px;
+  border-bottom: 1px solid #dce6f3;
+}
+.decorOptions .pills {
+  width: 70%;
+  height: 38px;
+  padding: 3px;
+}
+.decorOptions button {
+  font-size: 13px;
+}
+.decor p {
+  color: var(--quiet);
+  font-size: 12px;
+  margin: 9px 0;
+  line-height: 1.65;
+}
+.decor .apply {
+  margin-top: auto;
+}
+.calendar {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-top: 13px;
+}
+.calendar canvas {
+  width: 100%;
+  border-radius: 13px;
+  display: block;
+  background: #143761;
+}
+.month,
+.calendarBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #506482;
+  font-size: 12px;
+}
+.month {
+  height: 46px;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.month strong {
+  font-size: 15px;
+  color: #19385f;
+}
+.month span {
+  margin-left: auto;
+}
+.month button {
+  width: 27px;
+  height: 28px;
+  color: #28559e;
+}
+.month button svg {
+  font-size: 15px;
+}
+.dates {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px 4px;
+  font-size: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.dates span {
+  padding: 2px 0 6px;
+  color: #617594;
+  font-size: 12px;
+}
+.dates button {
+  height: 32px;
+  position: relative;
+  border-radius: 10px;
+}
+.dates button:disabled {
+  opacity: 0.32;
+}
+.dates .logged {
+  background: #e7f0ff;
+  color: #224e96;
+}
+.dates button.now {
+  box-shadow: inset 0 0 0 1.5px #5585cb;
+}
+.dates button[aria-pressed='true'] {
+  color: #fff;
+  background: #285bc3;
+}
+.dates i {
+  display: block;
+  background: #81acec;
+  position: absolute;
+  height: 3px;
+  border-radius: 3px;
+  bottom: 4px;
+}
+.dates button[aria-pressed='true'] i {
+  background: #fee0a1;
+}
+.calendarBottom {
+  margin-top: auto;
+  padding-top: 10px;
+  min-height: 48px;
+  border-top: 1px solid #dde6f1;
+}
+.calendarBottom a {
+  padding: 7px 11px;
+  background: #e5effd;
+  color: #20539e;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.calendarBottom a:hover {
+  background: #d5e7fc;
+}

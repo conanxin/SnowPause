@@ -35,7 +35,7 @@ typedef struct {
     Puff puffs[MAX_PUFFS];
     uint32_t *pixels;
     int phase, style, mode, compact, contrast, side;
-    float scale, level;
+    float scale, level, front;
     Edge edges[MAX_EDGES];
     Particle flakes[MAX_FLAKES];
 } Weather;
@@ -50,6 +50,7 @@ static void resetFlake(Weather *s, Particle *p, int start) {
 }
 static void resetDrifts(Weather *s) {
     s->elapsed = 0;
+    s->front = 0;
     s->mouseValid = 0;
     s->tick = 0;
     memset(s->drifts, 0, sizeof(s->drifts));
@@ -204,12 +205,25 @@ static void shed(Weather *s, Shelf *b, int prior) {
 }
 // A gust moves loose grains downwind. Steep banks spill locally instead of
 // flattening the whole ridge. Use the pre-transfer value of each sample.
+static float smoothBand(float a, float b, float value) {
+    float t = sat((value - a) / (b - a));
+    return t * t * (3 - 2 * t);
+}
+// Style 4 uses the timer's progress, so a short trial and a long session both
+// show the whole front. Fixed styles retain their original rates and speeds.
+static float snowfall(float f) {
+    return .17f + .49f * smoothBand(0, .43f, f) + .34f * smoothBand(.38f, .69f, f) -
+           .73f * smoothBand(.79f, 1, f);
+}
+static float gale(float f) { return smoothBand(.34f, .65f, f) * (1 - smoothBand(.76f, .96f, f)); }
 static void windDrift(Weather *s, Shelf *b, float dt) {
-    if (s->phase != 1 || s->style != 3 || s->level < .12f)
+    if (s->phase != 1 || (s->style != 3 && s->style != 4) || s->level < .12f)
         return;
     float *a = b->bank->excess;
     float gust = sat(.55f + .45f * sinf(s->elapsed * 1.31f));
     float fraction = fminf(.18f, dt * (.35f + gust * .72f));
+    if (s->style == 4)
+        fraction *= gale(s->front);
     for (int i = b->samples - 2; i >= 1; i--) {
         float amount = fminf(fmaxf(0, a[i]) * fraction, fmaxf(0, b->depth * .34f - a[i + 1]));
         a[i] -= amount;
@@ -313,12 +327,19 @@ static void paintBank(Weather *s, Shelf *b, int prior) {
 }
 static void paintFlake(Weather *s, float cx, float cy, float z, float angle, float fade, int puff, int mask) {
     float scale = s->scale;
-    int crystal = !puff && s->style < 2 && z > .82f;
-    float radius = (puff == 2 ? 2.45f
-                    : puff    ? .86f
-                              : (.71f + z * (s->style == 1 ? 2.25f : 1.77f) + .13f * s->contrast)) *
-                   scale;
-    float arm = crystal ? (4.95f + 8.f * (z - .82f) + (s->style == 1 ? 1.1f : 0)) * scale : radius;
+    int crystal = !puff && (s->style < 2 || s->style == 4) && z > (s->style == 4 ? .74f : .82f);
+    float radius =
+        (puff == 2 ? 2.45f
+         : puff
+             ? .86f
+             : (.71f +
+                z * (s->style == 4 ? 1.65f + 1.35f * snowfall(s->front) : (s->style == 1 ? 2.25f : 1.77f)) +
+                .13f * s->contrast)) *
+        scale;
+    float arm = crystal ? (4.95f + 8.f * (z - .82f) +
+                           (s->style == 4 ? 2.6f * snowfall(s->front) : (s->style == 1 ? 1.1f : 0))) *
+                              scale
+                        : radius;
     int reach = (int)ceilf(arm + 1.6f * scale + 1);
     float ca = cosf(angle), sa = sinf(angle);
     int ox = (int)cx, oy = (int)cy;
@@ -353,7 +374,7 @@ static void paintFlake(Weather *s, float cx, float cy, float z, float angle, flo
         }
 }
 static void drawSnow(Weather *s, float dt) {
-    static const int rate[] = {135, 228, 165, 293}, speed[] = {35, 44, 157, 95};
+    static const int rate[] = {135, 228, 165, 293, 325}, speed[] = {35, 44, 157, 95, 39};
     memset(s->pixels, 0, (size_t)s->width * s->height * 4);
     if (!s->phase || s->phase == 4 || s->mode == 3)
         return;
@@ -364,6 +385,8 @@ static void drawSnow(Weather *s, float dt) {
         s->tick = 1;
     if (s->phase == 1)
         s->elapsed += dt;
+    if (s->style == 4 && s->phase == 1 && !s->side)
+        s->front += (s->level - s->front) * (1 - expf(-dt * 4.f));
     Shelf ledges[MAX_EDGES + 1];
     int nledges = 0;
     if (!s->side) {
@@ -384,10 +407,15 @@ static void drawSnow(Weather *s, float dt) {
         if (s->side)
             n = (int)fminf(MAX_FLAKES, fmaxf(19, s->height / (41 * s->scale)) * (s->style ? 1.35f : 1));
         float ramp = sat(fmaxf(s->level * 3.5f, s->elapsed / 80.f));
-        n = (int)(n * (.46f + .54f * ramp * (2 - ramp)));
+        float strength = s->style == 4 ? snowfall(s->front) : 0;
+        float gust = s->style == 4 ? gale(s->front) : 0;
+        float visible = n * (s->style == 4 ? strength : (.46f + .54f * ramp * (2 - ramp)));
+        n = (int)fminf(MAX_FLAKES, ceilf(visible));
         float time = s->elapsed, wind = 9 * sinf(.49f * time) + 6 * sinf(1.11f * time + .4f);
         if (s->style == 3)
             wind = 83 + 31 * sinf(.75f * time) + 11 * sinf(time * 1.54f);
+        if (s->style == 4)
+            wind += gust * (112.f + 37 * sinf(time * 1.71f));
         for (int i = 0; i < n; i++) {
             Particle *p = s->flakes + i;
             float old = p->y;
@@ -396,7 +424,10 @@ static void drawSnow(Weather *s, float dt) {
                 p->angle += p->spin * dt;
                 float sway = sinf(p->angle + p->y * .017f / s->scale + time * .9f) * 13 +
                              4 * sinf(time * 2 + p->angle);
-                float desired = (wind + sway) * (.62f + .68f * z);
+                // Nearby flakes share a travelling gust, with eddies varying by height.
+                float local = gust * (24 * sinf(time * 1.4f - p->y * .011f / s->scale) +
+                                      19 * cosf(time * .85f - p->x * .004f / s->scale));
+                float desired = (wind + sway + local) * (.62f + .68f * z);
                 p->vx += (desired - p->vx) * fminf(1, dt * (2.8f + z));
                 if (s->mouseValid && s->mouseSpeed > 28) {
                     float x = (p->x - s->mx) / s->scale, y = (p->y - s->my) / s->scale;
@@ -405,8 +436,8 @@ static void drawSnow(Weather *s, float dt) {
                     p->vx = fminf(230, fmaxf(-230, p->vx));
                 }
                 p->x += dt * p->vx * s->scale;
-                p->y +=
-                    dt * speed[s->style] * (.38f + z * 1.22f) * s->scale * (1 + .1f * cosf(p->angle + time));
+                p->y += dt * (speed[s->style] + 15 * strength + 40 * gust) * (.38f + z * 1.22f) * s->scale *
+                        (1 + .1f * cosf(p->angle + time));
                 if (p->x > s->width + 7)
                     p->x = -6;
                 if (p->x < -7)
@@ -438,6 +469,8 @@ static void drawSnow(Weather *s, float dt) {
             if (s->mode == 1 && p->y < s->height - 76 * s->scale)
                 continue;
             float fade = .57f + .43f * p->z;
+            if (s->style == 4)
+                fade *= sat((visible - i) / 5.f);
             if (s->side)
                 fade *= sat((s->side < 0 ? s->width - p->x : p->x) / (18 * s->scale));
             paintFlake(s, p->x, p->y, p->z, p->angle, fade, 0, s->count);
@@ -449,13 +482,21 @@ static void drawSnow(Weather *s, float dt) {
         Puff *p = s->puffs + i;
         if (p->life <= 0)
             continue;
+        // A spray or chunk from a window must not linger after switching to bottom-only.
+        if (s->mode == 1 && p->origin != 0xffffffffu) {
+            p->life = 0;
+            continue;
+        }
         float lastX = p->x, lastY = p->y;
         if (p->chunk) {
             if (s->phase == 3) {
                 p->life = 0;
                 continue;
             }
-            p->dx += (s->style == 3 ? 55.f * s->scale : 0.f) * dt;
+            p->dx += (s->style == 3   ? 55.f * s->scale
+                      : s->style == 4 ? 55.f * gale(s->front) * s->scale
+                                      : 0.f) *
+                     dt;
         }
         p->dy += dt * (p->chunk ? 550.f : 310.f) * s->scale;
         p->x += dt * p->dx;

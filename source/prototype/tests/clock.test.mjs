@@ -75,3 +75,30 @@ test('winter album: six unique rewards, demo excluded, no duplicate opening, rep
   assert.equal(copies(unwrap(book), 0), 2)
   assert.equal(copies(unwrap(book), 1), 1)
 })
+
+import { record, shiftMonth, monthGrid, dateSeed } from '../src/history.js'
+test('import the latest dated total once, retain neighbouring days, ignore demo and stale totals', () => {
+  const empty = {}
+  assert.equal(record(empty, emptyDay('2024-2-1')), empty)
+  const d = { date: '2024-2-1', rounds: 1, minutes: 25 }
+  const first = record(empty, d)
+  assert.equal(record(first, d), first)
+  const second = record(first, { ...d, rounds: 2, minutes: 75 })
+  assert.equal(record(second, d), second)
+  const days = record(second, { ...d, date: '2024-2-29' })
+  const grid = monthGrid(2024, 2, days)
+  assert.deepEqual(
+    [grid.active, grid.minutes, grid.rounds, grid.offset, grid.dates.length],
+    [2, 100, 3, 3, 29],
+  )
+  assert.equal(monthGrid(2024, 3, days).rounds, 0)
+  assert.equal(monthGrid(2024, 1, days).offset, 0)
+})
+test('month-end, year boundary and reproducible day seed', () => {
+  assert.equal(shiftMonth('2024-3-31', -1), '2024-2-29')
+  assert.equal(shiftMonth('2025-1-31', 1), '2025-2-28')
+  assert.equal(shiftMonth('2025-12-1', 1), '2026-1-1')
+  assert.equal(shiftMonth('2025-1-1', -1), '2024-12-1')
+  assert.equal(dateSeed('2026-12-16'), dateSeed('2026-12-16'))
+  assert.notEqual(dateSeed('2026-12-16'), dateSeed('2026-12-17'))
+})

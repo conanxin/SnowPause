@@ -42,20 +42,31 @@ export function Snow({
       prev = now
       ctx.clearRect(0, 0, w, h)
       if (zone === 3 || (!small && phase === 'idle')) return
+      const dynamic = type === 4
+      const f = preview && dynamic ? (now % 15000) / 15000 : level
+      const storm = dynamic ? Math.max(0, Math.min(1, (f - 0.34) / 0.31, (0.96 - f) / 0.2)) : 0
+      const strength = dynamic ? Math.max(0.17, Math.min(1, 0.17 + f * 1.27, 1 - (f - 0.79) * 3.4)) : 1
       const n = small
-        ? [23, 37, 32, 54][type]
-        : Math.min(510, Math.ceil(((w * h) / 1000000) * [130, 244, 170, 327][type]))
+        ? [23, 37, 32, 54, Math.max(9, 56 * strength)][type]
+        : Math.min(510, Math.ceil(((w * h) / 1000000) * [130, 244, 170, 327, 325 * strength][type]))
       const still = phase === 'pause' || matchMedia('(prefers-reduced-motion: reduce)').matches
       for (let i = 0; i < n; i++) {
         let p = flakes[i],
           r =
-            (0.65 + p.k * (type === 1 ? 2.3 : 1.6)) * (preview ? 0.88 : small ? 0.69 : 1) + 0.16 * contrast
+            (0.65 + p.k * (dynamic ? 1.65 + strength : type === 1 ? 2.3 : 1.6)) *
+              (preview ? 0.88 : small ? 0.69 : 1) +
+            0.16 * contrast
         if (!still) {
           p.a += dt * p.spin * 1.7
-          p.y += (dt * [31, 49, 159, 93][type] * (0.55 + p.k) * (small ? 0.62 : 1)) / h
+          p.y +=
+            (dt *
+              [31, 49, 159, 93, 39 + 15 * strength + 40 * storm][type] *
+              (0.55 + p.k) *
+              (small ? 0.62 : 1)) /
+            h
           p.x +=
             (dt *
-              ((type === 3 ? 89 : 5) +
+              ((type === 3 ? 89 : 5 + storm * 112) +
                 Math.sin(now * 0.00057) * 10 +
                 Math.sin(p.y * 9 + p.a + now * 0.00082) * 14)) /
             w
@@ -69,8 +80,8 @@ export function Snow({
         if (!small && (phase === 'rest' || phase === 'holding' || (zone === 1 && p.y * h < h - 82)))
           continue
         const edge = [0.8, 1.08, 1.45][contrast] * (small ? 0.87 : 1)
-        const strength = [0.25, 0.55, 0.8][contrast] * (0.72 + 0.28 * p.k)
-        if (p.k > 0.82 && type < 2) {
+        const rimAlpha = [0.25, 0.55, 0.8][contrast] * (0.72 + 0.28 * p.k)
+        if (p.k > 0.82 && (type < 2 || dynamic)) {
           const length = r * (small ? 1.95 : 2.3)
           ctx.save()
           ctx.translate(p.x * w, p.y * h)
@@ -86,7 +97,7 @@ export function Snow({
             }
             ctx.rotate(Math.PI / 3)
           }
-          ctx.strokeStyle = 'rgba(57,111,167,' + strength + ')'
+          ctx.strokeStyle = 'rgba(57,111,167,' + rimAlpha + ')'
           ctx.lineWidth = small ? 1.8 : 2.5
           ctx.stroke()
           ctx.strokeStyle = 'rgba(255,255,255,.98)'
@@ -97,7 +108,7 @@ export function Snow({
         }
         ctx.beginPath()
         ctx.ellipse(p.x * w, p.y * h, r, r * (type === 3 ? 2 : 1), -0.67, 0, 2 * Math.PI)
-        ctx.strokeStyle = 'rgba(57,111,167,' + strength + ')'
+        ctx.strokeStyle = 'rgba(57,111,167,' + rimAlpha + ')'
         ctx.lineWidth = 2 * edge
         ctx.stroke()
         ctx.fillStyle = 'rgba(242,250,255,' + (0.58 + 0.42 * p.k) + ')'

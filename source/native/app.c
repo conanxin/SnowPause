@@ -1,4 +1,4 @@
-// SnowPause 0.3.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.5.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -171,6 +171,7 @@ static void drawMargins(float dt) {
             pointerAt(s, cur.x - corner.x, cur.y - corner.y, dt);
         s->elapsed = snow.elapsed - dt;
         s->level = snow.level;
+        s->front = snow.front;
         drawSnow(s, dt);
         SIZE area = {s->width, s->height};
         BLENDFUNCTION blend = {AC_SRC_OVER, 0, 225, AC_SRC_ALPHA};
@@ -334,6 +335,7 @@ static void post(LPCWSTR msg) {
         ICoreWebView2_PostWebMessageAsString(web, msg);
 }
 #include "buddy.h"
+#include "scene.h"
 static void trayIcon(BOOL init) {
     tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     LPCWSTR labels[] = {L"准备专注", L"专注中", L"暂停", L"休息", L"休息结束"};
@@ -374,6 +376,8 @@ static void menu(void) {
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
     AppendMenuW(m, MF_STRING, 8, tucked ? L"显示全部雪人" : L"收起全部雪人");
     AppendMenuW(m, MF_STRING, 9, L"冬日收藏…");
+    AppendMenuW(m, MF_STRING, 10, L"专注日历…");
+    AppendMenuW(m, MF_STRING, 11, L"布置冬景…");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, 5, L"退出");
     SetForegroundWindow(panel);
@@ -400,10 +404,27 @@ static void menu(void) {
         showPanel(TRUE);
         post(L"winter");
     }
+    if (id == 10 || id == 11) {
+        showPanel(TRUE);
+        post(id == 10 ? L"calendar" : L"scene");
+    }
     if (id == 5)
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
+    int position, lights, rounds, zoom, motion;
+    if (swscanf(msg, L"scene %d %d %d %d %d", &position, &lights, &rounds, &zoom, &motion) == 5) {
+        if (position < 0 || position > 2 || rounds < 0 || rounds > 8 || zoom < 65 || zoom > 125)
+            return;
+        scenePosition = position;
+        sceneLights = !!lights;
+        sceneRounds = rounds;
+        sceneZoom = zoom;
+        lively = !!motion;
+        scenePulse(1);
+        lookAround();
+        return;
+    }
     int op, val;
     if (swscanf(msg, L"sculpt %d %d", &op, &val) == 2) {
         if (op >= 1 && op <= 12 && val >= -10 && val <= 10)
@@ -413,7 +434,7 @@ static void command(LPCWSTR msg) {
     int ph, lev, sty, zone, left, contrast = 1;
     if (swscanf(msg, L"state %d %d %d %d %d %d", &ph, &lev, &sty, &zone, &left, &contrast) >= 5) {
         if (contrast < 0 || contrast > 2 || ph < 0 || ph > 4 || lev < 0 || lev > 10000 || sty < 0 ||
-            sty > 3 || zone < 0 || zone > 3 || left < 0 || left > 7200)
+            sty > 4 || zone < 0 || zone > 3 || left < 0 || left > 7200)
             return;
         int prev = snow.phase, oldMode = snow.mode;
         if (ph == 1 && prev != 1 && prev != 2)
@@ -462,6 +483,7 @@ static void command(LPCWSTR msg) {
             }
             resizePanel(FALSE);
             redrawFamily();
+            scenePulse(1);
         }
     }
 }
@@ -589,6 +611,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             schedule();
             resizePanel(TRUE);
             redrawFamily();
+            scenePulse(1);
         }
         return 0;
     case WM_SETTINGCHANGE:
@@ -597,13 +620,19 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             schedule();
             resizePanel(FALSE);
             redrawFamily();
+            scenePulse(1);
         }
         break;
     case WM_TIMER:
         if (a == BUDDY_FRAME)
             buddyFrame();
-        if (a == HEARTBEAT)
+        if (a == GAZE_FRAME)
+            lookAround();
+        if (a == HEARTBEAT) {
             buddyPulse();
+            lookAround();
+            scenePulse(0);
+        }
         if (a == FRAME)
             refresh();
         if (a == HEARTBEAT && snow.phase && snow.phase != 2 && snow.phase != 4)
@@ -615,12 +644,14 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == WTS_SESSION_LOCK) {
             locked = TRUE;
             buddyPulse();
+            scenePulse(1);
             post(L"suspend");
             schedule();
         }
         if (a == WTS_SESSION_UNLOCK) {
             locked = FALSE;
             buddyPulse();
+            scenePulse(1);
             schedule();
         }
         return 0;
@@ -655,7 +686,11 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_DESTROY:
         quitting = TRUE;
         KillTimer(w, BUDDY_FRAME);
+        KillTimer(w, GAZE_FRAME);
         closeFamily();
+        releaseScene();
+        if (scenery)
+            DestroyWindow(scenery);
         WTSUnRegisterSessionNotification(w);
         if (hasTray)
             Shell_NotifyIconW(NIM_DELETE, &tray);
@@ -759,6 +794,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
         wcscat(data, L"\\SnowPause");
         CreateDirectoryW(data, NULL);
         initBuddy(data);
+        makeScene();
         wcscat(data, L"\\WebView");
         if (FAILED(create(NULL, data, NULL, &env)))
             fail();

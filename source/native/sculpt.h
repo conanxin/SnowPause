@@ -10,6 +10,7 @@ typedef struct {
     int size;
     float scale;
     int scarf, face; // 0 follows outfit, otherwise 1..3; 0 smile, 1 sleepy, 2 surprised
+    float gazeX, gazeY, blink;
 } Art;
 static float clamp01(float n) { return fminf(1.f, fmaxf(0.f, n)); }
 static uint32_t mixRGB(uint32_t a, uint32_t b, float t) {
@@ -88,6 +89,9 @@ static void drawSculpt(Art *c, int stages, int built, int look, float roll, floa
     float body = y - radius * .86f, mid = stages == 3 ? body - 46 : body;
     float head = mid - (stages == 3 ? 36 : 48);
     float hX = 90 + sin(4 * bounce) * 2 + 47 * fall, hY = head + (147 - head) * fall * fall;
+    float still = 1.f - fall;
+    hX += 3.2f * c->gazeX * still;
+    hY += (1.75f * c->gazeY + 1.3f * joy) * still;
     float mX = 90 - 40 * fall, mY = mid + (139 - mid) * fall * fall;
     if (done && fall < .32f) {
         for (int k = -1; k <= 1; k += 2) {
@@ -113,13 +117,15 @@ static void drawSculpt(Art *c, int stages, int built, int look, float roll, floa
         snowOrb(c, hX, hY, r, r * .94f);
         for (int i = -1; i <= 1; i += 2) {
             oval(c, hX + i * r * .63f, hY + 6, 4.7f, 2.65f, 0xffac9a, 0xf08e8e, .68f);
-            if (joy > .65f || c->face == 1) {
+            if (joy > .65f || c->face == 1 || c->blink > .55f) {
                 float a = hX + i * 8;
                 stroke(c, a - 2.4f, hY - .6f, a, hY + 1, 1, 0x202943);
                 stroke(c, a, hY + 1, a + 2.4f, hY - .6f, 1, 0x202943);
             } else {
-                oval(c, hX + i * 8, hY, 2.05f, c->face == 2 ? 3.3f : 2.75f, 0x2b354d, 0x101d36, 1);
-                oval(c, hX + i * 8 - .6f, hY - 1, .63f, .8f, 0xffffff, 0xffffff, 1);
+                float eyeX = hX + i * 8 + c->gazeX * 1.6f * still, eyeY = hY + c->gazeY * 1.2f * still;
+                oval(c, eyeX, eyeY, 2.05f, (c->face == 2 ? 3.3f : 2.75f) * (1 - .83f * c->blink), 0x2b354d,
+                     0x101d36, 1);
+                oval(c, eyeX - .6f, eyeY - 1, .63f, .8f, 0xffffff, 0xffffff, 1);
             }
         }
         if (c->face == 2 && joy < .4f)

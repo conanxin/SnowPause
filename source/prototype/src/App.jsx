@@ -10,7 +10,7 @@ import {
   X,
   GearSix,
   CaretRight,
-  Timer,
+  CalendarBlank,
   ArrowLeft,
   Check,
   Wind,
@@ -40,6 +40,10 @@ import { Snow } from './snow'
 import { Write } from './Write'
 import { album, reward } from './winter'
 import { Collection } from './Collection'
+import { record } from './history'
+import { Calendar } from './Calendar'
+import lit from './cabin1.png'
+import dark from './cabin0.png'
 import cap from './buddy0.png'
 import pine from './buddy1.png'
 import dusk from './buddy2.png'
@@ -50,10 +54,12 @@ const host = window.chrome?.webview,
 const send = (msg) => {
   if (native) host.postMessage(msg)
 }
-const types = ['细雪', '粉雪', '霰粒', '风雪'],
+const types = ['细雪', '粉雪', '霰粒', '风雪', '动态'],
   zones = [native ? '智能避让' : '桌面留白', '仅底边', '全屏飘雪', '关闭雪景']
 const contrasts = ['轻柔', '清晰', '醒目']
 const titles = {
+  calendar: '专注日历',
+  scene: '布置冬景',
   winter: '冬日收藏',
   buddy: '堆雪人',
   snow: '桌面雪景',
@@ -95,6 +101,9 @@ export function App() {
     [silent, setSilent] = useState(false)
   const [[parts, stage, look, zoom, pass, slot = 0, used = 0, tucked = 0, scarf = 0, face = 0], setBuddy] =
     useState([3, 0, 0, 100, 0])
+  // Import the last dated 0.4 entry before the first midnight reset.
+  const [days, setDays] = useState(() => record(load('sp-dates', {}), load('sp-day', emptyDay())))
+  useEffect(() => save('sp-dates', days), [days])
   const [book, setBook] = useState(() => album(load('sp-winter', {})))
   const [stamp, setStamp] = useState(-1)
   const pending = book.earned - book.opened
@@ -147,7 +156,10 @@ export function App() {
     if (next !== t) setT(next)
     if (signal && notified.current !== t.until) {
       notified.current = t.until
-      if (signal === 'rest' && !t.demo) setBook((old) => reward(old, signal, t.demo))
+      if (signal === 'rest' && !t.demo) {
+        setBook((old) => reward(old, signal, t.demo))
+        setDays((old) => record(old, d))
+      }
       if (cfg.chime) ring()
       if (signal === 'rest') send(next.long ? 'long' : 'rest')
       else send('done')
@@ -159,8 +171,8 @@ export function App() {
       setBuddy(k.split(' ').slice(1).map(Number))
       return
     }
-    if (k === 'winter') {
-      if (!writing) nav('winter')
+    if (k === 'winter' || k === 'scene' || k === 'calendar') {
+      if (!writing) nav(k)
       return
     }
     if (k === 'sculpt') {
@@ -221,6 +233,18 @@ export function App() {
   useEffect(() => {
     if (native) send(writing ? 'wide' : 'normal')
   }, [writing])
+  useEffect(() => {
+    send(
+      [
+        'scene',
+        cfg.cabin,
+        Number(cfg.lights),
+        Math.min(8, day.rounds),
+        cfg.sceneSize,
+        Number(cfg.lively),
+      ].join(' '),
+    )
+  }, [cfg.cabin, cfg.lights, day.rounds, cfg.sceneSize, cfg.lively])
   useEffect(() => {
     const phase = { idle: 0, focus: 1, pause: 2, rest: 3, holding: 4 }[t.phase]
     send(
@@ -301,6 +325,7 @@ export function App() {
             >
               <Snow
                 type={cfg.style}
+                level={snowLevel}
                 contrast={cfg.contrast}
                 phase={t.phase}
                 small
@@ -447,10 +472,15 @@ export function App() {
                 )}
               </div>
               <div className="foot">
-                <span>
-                  <Timer size={16} />
-                  今日 {day.rounds} 轮 · {day.minutes} 分钟
-                </span>
+                <button
+                  className="openCal"
+                  aria-label="专注日历"
+                  title="打开专注日历"
+                  onClick={() => nav('calendar')}
+                >
+                  <CalendarBlank size={16} />
+                  今日 {day.rounds} 轮 · {day.minutes} 分钟 <CaretRight size={12} />
+                </button>
                 {free ? (
                   <button onClick={() => begin(true)}>
                     <FastForward weight="fill" />
@@ -470,7 +500,66 @@ export function App() {
                     <ArrowLeft />
                   </button>
                   <h2>{titles[panel]}</h2>
+                  {panel === 'snow' && native && (
+                    <button className="drawMore" onClick={() => nav('scene')}>
+                      <TreeEvergreen size={17} />
+                      布置冬景
+                    </button>
+                  )}
+                  {panel === 'calendar' && (
+                    <button className="drawMore" onClick={() => nav('')}>
+                      完成
+                    </button>
+                  )}
                 </div>
+                {panel === 'calendar' && <Calendar days={days} today={day.date} />}
+                {panel === 'scene' && native && (
+                  <div className="decor">
+                    <div className="decorPreview">
+                      <img src={cfg.lights ? lit : dark} alt="木屋、圣诞树与雪地脚印" />
+                    </div>
+                    <div className="decorOptions">
+                      <b>桌面木屋</b>
+                      <div className="pills">
+                        {['关闭', '左下角', '右下角'].map((v, i) => (
+                          <button
+                            key={i}
+                            aria-pressed={cfg.cabin === i}
+                            onClick={() => change({ cabin: i })}
+                          >
+                            {v}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="decorOptions">
+                      <b>景物大小</b>
+                      <div className="pills">
+                        {[75, 100, 125].map((v) => (
+                          <button
+                            key={v}
+                            aria-pressed={cfg.sceneSize === v}
+                            onClick={() => change({ sceneSize: v })}
+                          >
+                            {v}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <Toggle checked={cfg.lights} onChange={(lights) => change({ lights })}>
+                      木屋灯光与炊烟
+                    </Toggle>
+                    <Toggle checked={cfg.lively} onChange={(lively) => change({ lively })}>
+                      雪人眨眼、看向鼠标和回应伙伴
+                    </Toggle>
+                    <p>
+                      木屋可穿透鼠标，遇到面板会换边。每天完成一轮正式专注，雪地就多一对脚印，最多八对。
+                    </p>
+                    <button className="blue apply" onClick={() => nav('')}>
+                      完成
+                    </button>
+                  </div>
+                )}
                 {panel === 'winter' && (
                   <Collection
                     book={book}
@@ -647,7 +736,11 @@ export function App() {
                 )}
                 {panel === 'snow' && (
                   <>
-                    <p className="snow-tip">左右预览浅色与深色背景。白底阅读可选「醒目」。</p>
+                    <p className="snow-tip">
+                      {cfg.style === 4
+                        ? '动态 · 初雪渐密，中后段起风，休息前转小。'
+                        : '预览浅色与深色背景。白底阅读可选「醒目」。'}
+                    </p>
                     <div className="kinds">
                       {types.map((l, i) => (
                         <button
@@ -756,11 +849,11 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.4.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.5.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15
-                      秒试玩不记入今日统计。
+                      秒试玩不记入今日统计。点击底部今日记录可进入专注日历。
                     </p>
                     <b>不打扰正在做的事</b>
                     <p>

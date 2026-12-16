@@ -14,10 +14,11 @@ typedef struct {
     int held, dragged, dx, dy;
     float roll;
     ULONGLONG cheer, fallen;
-    ULONGLONG nextWave;
+    ULONGLONG nextWave, nextBlink, blinking, response;
 } Buddy;
 static Buddy family[BUDDY_COUNT];
-static int selected, tucked;
+static int selected, tucked, lively = 1;
+#define GAZE_FRAME 78
 static wchar_t buddyPath[4096];
 static const wchar_t *slotNames[BUDDY_COUNT] = {L"Snow", L"Snow2", L"Snow3", L"Snow4"};
 
@@ -105,6 +106,50 @@ static void redrawFamily(void) {
     for (int i = 0; i < BUDDY_COUNT; i++)
         putBuddy(&family[i]);
 }
+// Only poll at a higher rate while the pointer is near a completed figure.
+// No global hook. At a distance the regular heartbeat is sufficient.
+static void lookAround(void) {
+    POINT cursor;
+    int active = 0;
+    if (!GetCursorPos(&cursor))
+        return;
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *p = &family[i];
+        if (!p->window || !IsWindowVisible(p->window) || !p->art.size || p->held || p->fallen ||
+            p->stage != p->parts)
+            continue;
+        float dx = (cursor.x - p->x) / p->art.scale - 90,
+              dy = (cursor.y - p->y) / p->art.scale - (p->parts == 3 ? 45 : 77);
+        float distance = hypotf(dx, dy);
+        float proximity = lively ? clamp01((300.f - distance) / 115.f) : 0;
+        float gx = proximity * dx / fmaxf(54.f, distance), gy = proximity * dy / fmaxf(54.f, distance);
+        float x = gx - p->art.gazeX, y = gy - p->art.gazeY;
+        if (proximity > 0)
+            active = 1;
+        if (fabsf(x) + fabsf(y) < .018f)
+            continue;
+        active = 1;
+        p->art.gazeX += x * .56f;
+        p->art.gazeY += y * .56f;
+        putBuddy(p);
+    }
+    if (active)
+        SetTimer(panel, GAZE_FRAME, 72, NULL);
+    else
+        KillTimer(panel, GAZE_FRAME);
+}
+static void greetNeighbours(Buddy *source, ULONGLONG now) {
+    if (!lively || !source->stage || tucked || wide)
+        return;
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *other = &family[i];
+        if (source == other || other->stage != other->parts || other->held || other->fallen)
+            continue;
+        float d = hypotf(other->x - source->x, other->y - source->y);
+        if (d < 395 * source->art.scale)
+            other->response = now + 280 + (ULONGLONG)(d * .85f);
+    }
+}
 static void buddyPulse(void) {
     int hide = locked || wide || tucked || inFullScreen();
     ULONGLONG now = GetTickCount64();
@@ -118,11 +163,19 @@ static void buddyPulse(void) {
         } else {
             if (!IsWindowVisible(p->window))
                 putBuddy(p);
+            if (!p->nextBlink)
+                p->nextBlink = now + 3000 + rand() % 5000;
+            if (lively && now >= p->nextBlink && !p->held && !p->fallen && !p->cheer &&
+                p->stage == p->parts) {
+                p->nextBlink = now + 4200 + rand() % 6500;
+                p->blinking = now;
+                SetTimer(panel, BUDDY_FRAME, 32, NULL);
+            }
             if (!p->nextWave)
                 p->nextWave = now + 45000 + rand() % 55000;
             if (now >= p->nextWave && !p->held && !p->fallen && !p->cheer && p->stage == p->parts) {
                 p->nextWave = now + 65000 + rand() % 85000;
-                if (!snow.phase || snow.phase == 3) {
+                if (lively && (!snow.phase || snow.phase == 3)) {
                     p->cheer = now;
                     SetTimer(panel, BUDDY_FRAME, 32, NULL);
                 }
@@ -187,7 +240,10 @@ static void actOn(Buddy *pal, int kind, int value) {
         if (pal->stage < pal->parts)
             pal->stage++;
         pal->roll = 0;
+        pal->response = 0;
         pal->cheer = GetTickCount64();
+        if (pal->parts == pal->stage)
+            greetNeighbours(pal, pal->cheer);
         SetTimer(panel, BUDDY_FRAME, 32, NULL);
     } else if (kind == 3 && value >= 0 && value <= 2)
         pal->look = value;
@@ -198,6 +254,7 @@ static void actOn(Buddy *pal, int kind, int value) {
         pal->x -= d / 2;
         pal->y -= d;
     } else if (kind == 5 && pal->stage) {
+        pal->response = 0;
         pal->fallen = GetTickCount64();
         pal->cheer = 0;
         SetTimer(panel, BUDDY_FRAME, 32, NULL);
@@ -236,8 +293,24 @@ static void buddyFrame(void) {
     int running = 0;
     for (int k = 0; k < BUDDY_COUNT; k++) {
         Buddy *pal = &family[k];
-        if (!pal->fallen && !pal->cheer)
+        if (pal->response) {
+            if (now >= pal->response) {
+                pal->response = 0;
+                if (lively && !pal->held && !pal->fallen && pal->stage == pal->parts)
+                    pal->cheer = now;
+            } else
+                running = 1;
+        }
+        if (!pal->fallen && !pal->cheer && !pal->blinking)
             continue;
+        if (pal->blinking) {
+            float age = (now - pal->blinking) / 185.f;
+            pal->art.blink = age < 1 ? sinf(age * 3.14159265f) : 0;
+            if (age >= 1)
+                pal->blinking = 0;
+            else
+                running = 1;
+        }
         if (pal->fallen && now - pal->fallen >= 740) {
             pal->fallen = 0;
             pal->stage = 0;

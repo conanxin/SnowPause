@@ -2,13 +2,14 @@
 #include <stdio.h>
 #include "weather.h"
 #include "sculpt.h"
+#include "village.h"
 int main(void) {
     Weather s = {.width = 720, .height = 420, .scale = 1, .count = 2, .phase = 1, .level = .86f};
     s.edges[0] = (Edge){121, 80, 440, 420, 123};
     s.edges[1] = (Edge){212, 170, 609, 381, 515};
     s.pixels = calloc(720 * 420, 4);
     seedSnow(&s);
-    for (int j = 0; j < 4; j++) {
+    for (int j = 0; j < 5; j++) {
         s.style = j;
         for (int i = 0; i < 18; i++)
             drawSnow(&s, .047f);
@@ -19,6 +20,7 @@ int main(void) {
         assert(s.pixels[169 * 720 + 531] != 0);
     }
     s.mode = 1;
+    s.puffs[0] = (Puff){220, 68, 0, 0, .65f, 1, 123};
     drawSnow(&s, .1f);
     for (int i = 0; i < 720 * 320; i++)
         assert(s.pixels[i] == 0);
@@ -29,7 +31,7 @@ int main(void) {
     for (int i = 0; i < 180; i++) {
         s.mode = i % 4;
         s.phase = i % 5;
-        s.style = i % 4;
+        s.style = i % 5;
         s.scale = 1 + i % 3;
         s.level = (i % 10) * .1f;
         s.edges[0] = (Edge){-140, i % 26, 400 + 3 * i, 380, i};
@@ -167,7 +169,7 @@ int main(void) {
         drawSnow(&s, .042f);
     Shelf lower = shelf(&s, s.edges[1], 19);
     assert(!s.puffs[MAX_PUFFS / 2].life && lower.bank->excess[(int)sampleIndex(&lower, 120)] > 1);
-    Art art = {s.pixels, 180, 1, 0, 0};
+    Art art = {.px = s.pixels, .size = 180, .scale = 1};
     for (int k = 0; k < 3; k++)
         for (int n = 2; n <= 3; n++) {
             drawSculpt(&art, n, n, k, 0, 0, 0);
@@ -185,7 +187,42 @@ int main(void) {
     art.face = 2;
     drawSculpt(&art, 3, 3, 0, 0, 0, 0);
     assert(memcmp(baseArt, art.px, sizeof baseArt));
+    art.face = 0;
+    art.gazeX = 1;
+    drawSculpt(&art, 3, 3, 0, 0, 0, 0);
+    assert(memcmp(baseArt, art.px, sizeof baseArt));
+    art.gazeX = 0;
+    art.blink = 1;
+    drawSculpt(&art, 3, 3, 0, 0, 0, 0);
+    assert(memcmp(baseArt, art.px, sizeof baseArt));
+    assert(snowfall(0) < .2f && snowfall(.7f) > .99f && snowfall(1) < .3f);
+    assert(gale(0) == 0 && gale(.72f) > .99f && gale(1) == 0);
+    s.style = 4;
+    s.level = .7f;
+    s.front = 0;
+    drawSnow(&s, .08f);
+    float front = s.front;
+    assert(front > 0 && front < s.level);
+    s.phase = 2;
+    drawSnow(&s, .15f);
+    assert(s.front == front);
+    Art scenery = {.px = s.pixels, .size = 352, .scale = 1};
+    size_t bytes = 352 * 176 * sizeof(uint32_t);
+    uint32_t *prev = malloc(bytes);
+    renderVillage(&scenery, 0, 0, 1);
+    memcpy(prev, scenery.px, bytes);
+    renderVillage(&scenery, 1, 0, 1);
+    assert(memcmp(prev, scenery.px, bytes));
+    memcpy(prev, scenery.px, bytes);
+    renderVillage(&scenery, 1, 1, 1);
+    assert(memcmp(prev, scenery.px, bytes));
+    renderVillage(&scenery, 1, 8, 1);
+    memcpy(prev, scenery.px, bytes);
+    renderVillage(&scenery, 1, 9, 1);
+    assert(!memcmp(prev, scenery.px, bytes));
+    free(prev);
     free(s.pixels);
-    puts("OK: 4 types, occlusion, overlapping edges, bottom-only, hidden, bounds, contrast, premultiplied "
+    puts("OK: 5 types, gust, gaze, blink, lights, tracks, occlusion, overlapping edges, bottom-only, hidden, "
+         "bounds, contrast, premultiplied "
          "pixels, side masks");
 }
