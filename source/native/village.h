@@ -125,3 +125,32 @@ static void renderVillage(Art *c, int on, int rounds, unsigned tick) {
         oval(c, x + .3f, y + .7f, 1.7f, .54f, 0xffffff, 0xd0efff, .92f);
     }
 }
+
+// A small sky above the pines, on the same click-through surface.
+static void paintSky(Art *c, int light) {
+    float y = light == 2 ? 53 : 31;
+    unsigned tint = light == 3 ? 0xbde4ff : (light == 2 ? 0xff9b68 : 0xffd261);
+    glow(c, 86, y, 29, tint);
+    if (light == 3) {
+        for (int k = 0; k < 22; k++) {
+            float x = 14 + (k * 47) % 151, v = 11 + (k * 23) % 41;
+            if (hypotf(x - 86, v - y) < 23)
+                continue;
+            float r = k % 4 ? .9f : 1.55f;
+            oval(c, x, v, r, r, 0xffffff, 0x9adaff, .94f);
+        }
+        for (int i = 0; i < 68; i++) {
+            float t = i * .022f - 1.02f;
+            oval(c, 89 - 12 * cosf(t), y + 12 * sinf(t), 2.1f + 1.94f * cosf(t * 2.3f), 2.9f, 0xfffbe0,
+                 0xffe7a6, .97f);
+        }
+    } else {
+        oval(c, 86, y, 14, 14, 0xffffcf, tint, 1);
+        for (int i = 0; i < 8; i++) {
+            float a = i * .785398f;
+            stroke(c, 86 + 18 * cosf(a), y + 18 * sinf(a), 86 + 21 * cosf(a), y + 21 * sinf(a), 1.05f, tint);
+        }
+        oval(c, 104, y + 11, 19, 3.8f, 0xfffef5, 0xd8ecfa, .84f);
+        oval(c, 101, y + 9, 8, 5.3f, 0xfffef5, 0xd8ecfa, .83f);
+    }
+}

@@ -64,3 +64,18 @@ for i in 0 1; do
   /tmp/snowpause-village "$i" | convert -size 704x352 -depth 8 rgba:- -strip "prototype/src/cabin$i.png"
 done
 ```
+
+## v0.6.0 新增测试
+
+- 计时测试增加自动光线的时段边界、手动覆盖和默认值。界面测试为本地文件模拟一份独立存储，验证显示器、光线、散步开关及其持久化。
+- 原生测试增加坡面雪量转移的对称性和总量、暂停、缩放时的轮廓插值、窗沿两端掉雪、遮挡和昼夜绘图。
+- `qa/monitors_test.c` 用模拟的显示器列表和前台窗口驱动实际的 Win32 图层。它验证主屏、跟随、两屏同时绘制、负坐标、缩放、底边裁切、单屏全屏隐藏与断开副屏。不会修改显示器设置。程序会短暂显示透明测试层，请在交互式 Windows 桌面运行。
+
+在 source 下先完成上面的常规构建，然后使用 Zig 生成独立测试程序。在 Windows PowerShell 中运行下列命令。
+
+```powershell
+zig cc -target x86_64-windows-gnu -O1 -Wall -Wno-unknown-pragmas -luuid -Inative -Isdk/build/native/include qa/monitors_test.c -luser32 -lshell32 -lole32 -lgdi32 -ldwmapi -lshlwapi -lwtsapi32 -s -o out/monitors_test.exe
+.\out\monitors_test.exe
+```
+
+实机可把两位雪人隔开一个身位，再勾选「空闲和休息时，雪人会散步」。留出活动空间，观察一轮往返，下一轮开始时点「试玩 15 秒」。雪人应回到原位，专注期间不自动走动。单屏下三个屏幕选项都应只显示一个雪层。

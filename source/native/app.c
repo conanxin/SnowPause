@@ -1,4 +1,4 @@
-// SnowPause 0.5.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.6.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -22,7 +22,7 @@
 #define HEARTBEAT 30
 #define FRAME 31
 static HINSTANCE instance;
-static HWND panel, layer;
+static HWND panel;
 // Two narrow surfaces keep the middle of a maximized document entirely clear.
 typedef struct {
     HWND hwnd;
@@ -31,263 +31,25 @@ typedef struct {
     HGDIOBJ old;
     Weather field;
 } Margin;
-static Margin margins[2];
-static Weather snow;
+
+static struct {
+    int phase, mode, style, contrast;
+    float level;
+} snow;
 static NOTIFYICONDATAW tray;
-static HDC memDC;
-static HGDIOBJ orig;
-static HBITMAP dib;
-static RECT work, desktop, beforeWriting;
-static BOOL covered, hinted;
+static RECT beforeWriting;
+static BOOL hinted;
 static UINT restartMsg;
-static BOOL hasTray, wide, locked, quitting, loaded, strip;
+static BOOL hasTray, wide, locked, quitting, loaded;
 static int remaining;
-static ULONGLONG lastStep, scanTime;
+
 static ICoreWebView2Controller *control;
 static ICoreWebView2 *web;
 static wchar_t url[8192];
 static EventRegistrationToken recvToken, navToken;
 static const wchar_t *title = L"雪间 · SnowPause";
 
-static BOOL inFullScreen(void) {
-    HWND f = GetForegroundWindow();
-    if (!f || f == panel || f == layer || f == GetDesktopWindow() || f == GetShellWindow())
-        return FALSE;
-    wchar_t cls[64] = {0};
-    GetClassNameW(f, cls, 64);
-    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd"))
-        return FALSE;
-    RECT r;
-    if (FAILED(DwmGetWindowAttribute(f, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && !GetWindowRect(f, &r))
-        return FALSE;
-    return r.left <= 0 && r.top <= 0 && r.right >= GetSystemMetrics(SM_CXSCREEN) &&
-           r.bottom >= GetSystemMetrics(SM_CYSCREEN);
-}
-static BOOL CALLBACK scan(HWND hwnd, LPARAM param) {
-    if (hwnd == layer || hwnd == margins[0].hwnd || hwnd == margins[1].hwnd || !IsWindowVisible(hwnd) ||
-        IsIconic(hwnd))
-        return TRUE;
-    DWORD ex = (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-    if (ex & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT))
-        return TRUE;
-    if (!(GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_CAPTION) && hwnd != panel &&
-        GetWindow(hwnd, GW_OWNER) != NULL)
-        return TRUE;
-    DWORD cloaked = 0;
-    if (SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
-        return TRUE;
-    wchar_t cls[72] = {0};
-    GetClassNameW(hwnd, cls, 72);
-    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd") ||
-        !wcscmp(cls, L"Shell_SecondaryTrayWnd"))
-        return TRUE;
-    RECT r;
-    if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) &&
-        !GetWindowRect(hwnd, &r))
-        return TRUE;
-    if (r.right - r.left < 65 || r.bottom - r.top < 35 || r.right <= desktop.left ||
-        r.left >= desktop.right || r.bottom <= desktop.top || r.top >= desktop.bottom)
-        return TRUE;
-    // Ignore our own panel when checking whether the first work window fills the screen.
-    BOOL front = !snow.count || (snow.count == 1 && snow.edges[0].seed == (unsigned)(UINT_PTR)panel);
-    if (snow.mode == 0 && front && hwnd != panel && r.left <= desktop.left + 1 && r.top <= desktop.top + 1 &&
-        r.right >= desktop.right - 1 && r.bottom >= desktop.bottom - 1) {
-        covered = TRUE;
-        snow.count = 0;
-        return FALSE;
-    }
-    snow.edges[snow.count++] = (Edge){r.left - desktop.left, r.top - desktop.top, r.right - desktop.left,
-                                      r.bottom - desktop.top, (unsigned)(UINT_PTR)hwnd};
-    return snow.count < MAX_EDGES;
-}
-static void hideMargins(void) {
-    for (int i = 0; i < 2; i++)
-        if (margins[i].hwnd && IsWindowVisible(margins[i].hwnd))
-            ShowWindow(margins[i].hwnd, SW_HIDE);
-}
-static void releaseMargins(void) {
-    hideMargins();
-    for (int i = 0; i < 2; i++) {
-        Margin *m = margins + i;
-        if (m->old && m->dc)
-            SelectObject(m->dc, m->old);
-        if (m->bmp)
-            DeleteObject(m->bmp);
-        if (m->dc)
-            DeleteDC(m->dc);
-        m->dc = NULL;
-        m->bmp = NULL;
-        m->old = NULL;
-        m->field.pixels = NULL;
-    }
-}
-static void prepareMargins(void) {
-    int width = min((int)(72 * snow.scale), snow.width / 9), height = work.top - desktop.top;
-    if (width < 10 || height < 10 || height > 16384)
-        return;
-    for (int i = 0; i < 2; i++) {
-        Margin *m = margins + i;
-        Weather *s = &m->field;
-        if (!m->hwnd)
-            continue;
-        s->width = width;
-        s->height = height;
-        s->scale = snow.scale;
-        s->side = i ? 1 : -1;
-        BITMAPINFO info = {0};
-        info.bmiHeader = (BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB};
-        m->dc = CreateCompatibleDC(NULL);
-        m->bmp = CreateDIBSection(m->dc, &info, DIB_RGB_COLORS, (void **)&s->pixels, NULL, 0);
-        if (!m->dc || !m->bmp || !s->pixels) {
-            releaseMargins();
-            return;
-        }
-        m->old = SelectObject(m->dc, m->bmp);
-        seedSnow(s);
-    }
-}
-static void drawMargins(float dt) {
-    if (!snow.compact || snow.phase == 3) {
-        hideMargins();
-        return;
-    }
-    RECT r;
-    BOOL mask = IsWindowVisible(panel) && !IsIconic(panel) && GetWindowRect(panel, &r);
-    for (int i = 0; i < 2; i++) {
-        Margin *m = margins + i;
-        Weather *s = &m->field;
-        if (!s->pixels || !m->hwnd)
-            continue;
-        POINT corner = {i ? desktop.right - s->width : desktop.left, desktop.top}, zero = {0};
-        s->phase = snow.phase;
-        s->style = snow.style;
-        s->contrast = snow.contrast;
-        s->count = mask ? 1 : 0;
-        if (mask)
-            s->edges[0] =
-                (Edge){r.left - corner.x, r.top - corner.y, r.right - corner.x, r.bottom - corner.y, 0};
-        POINT cur;
-        if (GetCursorPos(&cur))
-            pointerAt(s, cur.x - corner.x, cur.y - corner.y, dt);
-        s->elapsed = snow.elapsed - dt;
-        s->level = snow.level;
-        s->front = snow.front;
-        drawSnow(s, dt);
-        SIZE area = {s->width, s->height};
-        BLENDFUNCTION blend = {AC_SRC_OVER, 0, 225, AC_SRC_ALPHA};
-        if (UpdateLayeredWindow(m->hwnd, NULL, &corner, &area, m->dc, &zero, 0, &blend, ULW_ALPHA) &&
-            !IsWindowVisible(m->hwnd))
-            SetWindowPos(m->hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    }
-}
-static void releaseSurface(void) {
-    releaseMargins();
-    if (orig && memDC)
-        SelectObject(memDC, orig);
-    if (dib)
-        DeleteObject(dib);
-    if (memDC)
-        DeleteDC(memDC);
-    memDC = NULL;
-    orig = NULL;
-    dib = NULL;
-    snow.pixels = NULL;
-}
-static void clearLayer(void) {
-    KillTimer(panel, FRAME);
-    if (layer)
-        ShowWindow(layer, SW_HIDE);
-    releaseSurface();
-}
-static void prepare(void) {
-    // Keep the frame timer alive across transitions between maximized and normal windows.
-    releaseSurface();
-    work = desktop;
-    snow.scale = (float)GetDpiForSystem() / 96.f;
-    snow.compact = covered && snow.mode == 0;
-    strip = (snow.mode == 1);
-    if (strip || snow.compact)
-        work.top = max(work.top, work.bottom - (int)((strip ? 86 : 32) * snow.scale));
-    snow.width = work.right - work.left;
-    snow.height = work.bottom - work.top;
-    if (snow.width < 10 || snow.height < 10 || snow.width > 16384 || snow.height > 16384)
-        return;
-    BITMAPINFO bmi = {0};
-    bmi.bmiHeader = (BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER), snow.width, -snow.height, 1, 32, BI_RGB};
-    memDC = CreateCompatibleDC(NULL);
-    dib = CreateDIBSection(memDC, &bmi, DIB_RGB_COLORS, (void **)&snow.pixels, NULL, 0);
-    if (!memDC || !dib || !snow.pixels) {
-        clearLayer();
-        return;
-    }
-    orig = SelectObject(memDC, dib);
-    seedSnow(&snow);
-    if (snow.compact)
-        prepareMargins();
-    lastStep = GetTickCount64();
-}
-static UINT framePeriod(void) {
-    if (snow.phase != 1)
-        return 240;
-    return (long long)snow.width * snow.height > 5000000 ? 80 : (snow.compact ? 60 : 42);
-}
-static void refresh(void) {
-    if (!layer)
-        return;
-    if (!snow.phase || snow.phase == 4 || snow.mode == 3 || locked ||
-        (snow.phase == 3 && snow.level < .001f)) {
-        clearLayer();
-        return;
-    }
-    if (inFullScreen()) {
-        hideMargins();
-        if (IsWindowVisible(layer))
-            ShowWindow(layer, SW_HIDE);
-        SetTimer(panel, FRAME, 250, NULL);
-        scanTime = 0;
-        return;
-    }
-    ULONGLONG tick = GetTickCount64();
-    if (!scanTime || tick - scanTime >= ((GetAsyncKeyState(VK_LBUTTON) & 0x8000) ? 40 : 95)) {
-        snow.count = 0;
-        covered = FALSE;
-        if (snow.mode != 1)
-            EnumWindows(scan, 0);
-        scanTime = tick;
-    }
-    BOOL changed = !snow.pixels || strip != (snow.mode == 1) || snow.compact != (covered && snow.mode == 0);
-    if (changed)
-        prepare();
-    if (!snow.pixels)
-        return;
-    if (changed || !IsWindowVisible(layer))
-        SetTimer(panel, FRAME, framePeriod(), NULL);
-    float dt = tick > lastStep ? fminf((tick - lastStep) * .001f, .16f) : 0.f;
-    lastStep = tick;
-    POINT cur;
-    if (GetCursorPos(&cur))
-        pointerAt(&snow, cur.x - work.left, cur.y - work.top, dt);
-    drawSnow(&snow, dt);
-    drawMargins(dt);
-    POINT dest = {work.left, work.top}, zero = {0};
-    SIZE area = {snow.width, snow.height};
-    BLENDFUNCTION mode = {AC_SRC_OVER, 0, snow.compact ? 225 : 255, AC_SRC_ALPHA};
-    if (UpdateLayeredWindow(layer, NULL, &dest, &area, memDC, &zero, 0, &mode, ULW_ALPHA) &&
-        !IsWindowVisible(layer))
-        SetWindowPos(layer, HWND_TOPMOST, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-}
-static void schedule(void) {
-    scanTime = 0;
-    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &desktop, 0)) {
-        clearLayer();
-        return;
-    }
-    refresh();
-    if (layer && IsWindowVisible(layer))
-        SetTimer(panel, FRAME, framePeriod(), NULL);
-}
+#include "monitors.h"
 static void syncBounds(void) {
     if (control) {
         RECT r;
@@ -334,8 +96,8 @@ static void post(LPCWSTR msg) {
     if (web && loaded)
         ICoreWebView2_PostWebMessageAsString(web, msg);
 }
-#include "buddy.h"
 #include "scene.h"
+#include "buddy.h"
 static void trayIcon(BOOL init) {
     tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     LPCWSTR labels[] = {L"准备专注", L"专注中", L"暂停", L"休息", L"休息结束"};
@@ -412,6 +174,28 @@ static void menu(void) {
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
+    int mode;
+    if (swscanf(msg, L"monitors %d", &mode) == 1) {
+        if (mode >= 0 && mode <= 2 && mode != screenMode) {
+            screenMode = mode;
+            schedule();
+            scenePulse(1);
+        }
+        return;
+    }
+    int light, walk;
+    if (swscanf(msg, L"ambient %d %d", &light, &walk) == 2) {
+        if (light < 1 || light > 3)
+            return;
+        illumination = light;
+        if (!!walk != roam) {
+            roam = !!walk;
+            for (int i = 0; i < BUDDY_COUNT; i++)
+                family[i].nextWalk = 0;
+        }
+        scenePulse(1);
+        return;
+    }
     int position, lights, rounds, zoom, motion;
     if (swscanf(msg, L"scene %d %d %d %d %d", &position, &lights, &rounds, &zoom, &motion) == 5) {
         if (position < 0 || position > 2 || rounds < 0 || rounds > 8 || zoom < 65 || zoom > 125)
@@ -438,7 +222,7 @@ static void command(LPCWSTR msg) {
             return;
         int prev = snow.phase, oldMode = snow.mode;
         if (ph == 1 && prev != 1 && prev != 2)
-            resetDrifts(&snow);
+            resetWeather();
         snow.contrast = contrast;
         snow.phase = ph;
         snow.level = lev * .0001f;
@@ -605,18 +389,24 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         syncBounds();
         return 0;
     }
-    case WM_DISPLAYCHANGE:
-        if (layer) {
-            clearLayer();
+    case WM_EXITSIZEMOVE:
+        if (displayReady && screenMode) {
             schedule();
-            resizePanel(TRUE);
+            scenePulse(1);
+        }
+        break;
+    case WM_DISPLAYCHANGE:
+        if (displayReady) {
+            closeDisplays();
+            schedule();
+            resizePanel(FALSE);
             redrawFamily();
             scenePulse(1);
         }
         return 0;
     case WM_SETTINGCHANGE:
-        if (a == SPI_SETWORKAREA && layer) {
-            clearLayer();
+        if (a == SPI_SETWORKAREA && displayReady) {
+            closeDisplays();
             schedule();
             resizePanel(FALSE);
             redrawFamily();
@@ -629,6 +419,10 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == GAZE_FRAME)
             lookAround();
         if (a == HEARTBEAT) {
+            if (syncDpi())
+                redrawFamily();
+            if (screenMode == 1 && snow.phase && focusMonitor() != lastFocus)
+                schedule();
             buddyPulse();
             lookAround();
             scenePulse(0);
@@ -694,12 +488,8 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         WTSUnRegisterSessionNotification(w);
         if (hasTray)
             Shell_NotifyIconW(NIM_DELETE, &tray);
-        clearLayer();
-        if (layer)
-            DestroyWindow(layer);
-        for (int i = 0; i < 2; i++)
-            if (margins[i].hwnd)
-                DestroyWindow(margins[i].hwnd);
+        displayReady = FALSE;
+        closeDisplays();
         if (web) {
             ICoreWebView2_remove_WebMessageReceived(web, recvToken);
             ICoreWebView2_remove_NavigationStarting(web, navToken);
@@ -749,15 +539,9 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
     wc.lpszClassName = L"SnowPause.Weather.01";
     wc.hbrBackground = NULL;
     RegisterClassW(&wc);
-    layer = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW |
-                                WS_EX_NOACTIVATE,
-                            wc.lpszClassName, L"", WS_POPUP, 0, 0, 1, 1, NULL, NULL, app, NULL);
     wc.lpszClassName = L"SnowPause.Margin.01";
     RegisterClassW(&wc);
-    for (int i = 0; i < 2; i++)
-        margins[i].hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST |
-                                              WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                                          wc.lpszClassName, L"", WS_POPUP, 0, 0, 1, 1, NULL, NULL, app, NULL);
+    displayReady = TRUE;
     int corner = 2;
     DwmSetWindowAttribute(panel, 33, &corner, sizeof(corner));
     resizePanel(TRUE);

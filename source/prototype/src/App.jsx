@@ -23,6 +23,7 @@ import {
 } from '@phosphor-icons/react'
 import {
   defaults,
+  daylight,
   advance,
   emptyDay,
   load,
@@ -42,8 +43,7 @@ import { album, reward } from './winter'
 import { Collection } from './Collection'
 import { record } from './history'
 import { Calendar } from './Calendar'
-import lit from './cabin1.png'
-import dark from './cabin0.png'
+import { Valley } from './Valley'
 import cap from './buddy0.png'
 import pine from './buddy1.png'
 import dusk from './buddy2.png'
@@ -99,6 +99,10 @@ export function App() {
     [hidden, setHidden] = useState(false),
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
+  const [hour, setHour] = useState(() => new Date().getHours())
+  const light = daylight(cfg.sky, hour)
+  useEffect(() => send('monitors ' + cfg.screens), [cfg.screens])
+  useEffect(() => send('ambient ' + light + ' ' + Number(cfg.roam)), [light, cfg.roam])
   const [[parts, stage, look, zoom, pass, slot = 0, used = 0, tucked = 0, scarf = 0, face = 0], setBuddy] =
     useState([3, 0, 0, 100, 0])
   // Import the last dated 0.4 entry before the first midnight reset.
@@ -151,6 +155,7 @@ export function App() {
     }
   }
   function pulse() {
+    if (new Date().getHours() !== hour) setHour(new Date().getHours())
     const { t: next, day: d, signal } = advance(t, cfg, day, now(), today(), writing)
     if (d !== day) setDay(d)
     if (next !== t) setT(next)
@@ -323,6 +328,7 @@ export function App() {
                 if (e.button === 0 && !e.target.closest('button')) send('drag')
               }}
             >
+              {light !== 3 && <Valley light={light} lights={cfg.lights} />}
               <Snow
                 type={cfg.style}
                 level={snowLevel}
@@ -516,44 +522,53 @@ export function App() {
                 {panel === 'scene' && native && (
                   <div className="decor">
                     <div className="decorPreview">
-                      <img src={cfg.lights ? lit : dark} alt="木屋、圣诞树与雪地脚印" />
+                      <Valley light={light} preview lights={cfg.lights} />
+                      <span>
+                        {['', '晴昼', '晨昏', '雪夜'][light]}
+                        {cfg.sky === 0 ? ' · 自动' : ''}
+                      </span>
                     </div>
-                    <div className="decorOptions">
-                      <b>桌面木屋</b>
-                      <div className="pills">
-                        {['关闭', '左下角', '右下角'].map((v, i) => (
-                          <button
-                            key={i}
-                            aria-pressed={cfg.cabin === i}
-                            onClick={() => change({ cabin: i })}
-                          >
-                            {v}
-                          </button>
-                        ))}
+                    {[
+                      ['昼夜光线', 'sky', ['自动', '白天', '晨昏', '夜晚']],
+                      ['飘雪屏幕', 'screens', ['主屏', '跟随面板', '全部屏幕']],
+                      ['桌面木屋', 'cabin', ['关闭', '左下角', '右下角']],
+                      ['景物大小', 'sceneSize', [75, 100, 125]],
+                    ].map(([label, key, items]) => (
+                      <div key={key} className="decorOptions">
+                        <b>{label}</b>
+                        <div className="pills" role="group" aria-label={label}>
+                          {items.map((v, i) => {
+                            const set = key === 'sceneSize' ? v : i
+                            return (
+                              <button
+                                key={v}
+                                aria-pressed={cfg[key] === set}
+                                onClick={() => change({ [key]: set })}
+                              >
+                                {key === 'sceneSize' ? v + '%' : v}
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
-                    </div>
-                    <div className="decorOptions">
-                      <b>景物大小</b>
-                      <div className="pills">
-                        {[75, 100, 125].map((v) => (
-                          <button
-                            key={v}
-                            aria-pressed={cfg.sceneSize === v}
-                            onClick={() => change({ sceneSize: v })}
-                          >
-                            {v}%
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    ))}
                     <Toggle checked={cfg.lights} onChange={(lights) => change({ lights })}>
                       木屋灯光与炊烟
                     </Toggle>
                     <Toggle checked={cfg.lively} onChange={(lively) => change({ lively })}>
                       雪人眨眼、看向鼠标和回应伙伴
                     </Toggle>
+                    <Toggle checked={cfg.roam} onChange={(roam) => change({ roam })}>
+                      空闲和休息时，雪人会散步
+                    </Toggle>
                     <p>
-                      木屋可穿透鼠标，遇到面板会换边。每天完成一轮正式专注，雪地就多一对脚印，最多八对。
+                      {cfg.roam
+                        ? '堆好的雪人会在附近走走，再回到原位。'
+                        : cfg.screens === 2
+                          ? '各屏幕独立飘雪，木屋跟随计时面板。'
+                          : cfg.screens === 1
+                            ? '把计时面板拖到另一块屏幕，飘雪和木屋跟着走。'
+                            : '自动光线随本机时间变化，木屋可穿透鼠标。'}
                     </p>
                     <button className="blue apply" onClick={() => nav('')}>
                       完成
@@ -849,7 +864,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.5.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.6.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15

@@ -13,11 +13,75 @@ typedef struct {
     POINT anchor;
     int held, dragged, dx, dy;
     float roll;
-    ULONGLONG cheer, fallen;
+    ULONGLONG cheer, fallen, walking, nextWalk;
+    int excursion, offset, hop, grabbedX, grabbedY;
     ULONGLONG nextWave, nextBlink, blinking, response;
 } Buddy;
 static Buddy family[BUDDY_COUNT];
-static int selected, tucked, lively = 1;
+static int selected, tucked, lively = 1, roam;
+static HMONITOR buddyScreen(Buddy *p) {
+    int radius = p->art.size ? p->art.size / 2 : 90;
+    POINT mid = {p->x + radius, p->y + radius};
+    return MonitorFromPoint(mid, MONITOR_DEFAULTTONEAREST);
+}
+static void stopWalk(Buddy *p) {
+    p->walking = 0;
+    p->offset = p->hop = 0;
+}
+static BOOL canStroll(void) {
+    return roam && !wide && !locked && !tucked && (!snow.phase || snow.phase == 3);
+}
+static int pathFree(Buddy *p, int distance) {
+    int n = p->art.size;
+    RECT area, r, hit;
+    if (!workArea(buddyScreen(p), &area))
+        return 0;
+    RECT path = {p->x + min(0, distance), p->y, p->x + n + max(0, distance), p->y + n};
+    if (path.left < area.left || path.right > area.right)
+        return 0;
+    // A snowman's visible body occupies the middle of the square surface.
+    InflateRect(&path, -n / 9, 0);
+    if (IsWindowVisible(panel) && !IsIconic(panel) && GetWindowRect(panel, &r) &&
+        IntersectRect(&hit, &path, &r))
+        return 0;
+    if (scenery && IsWindowVisible(scenery) && GetWindowRect(scenery, &r) && IntersectRect(&hit, &path, &r))
+        return 0;
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *o = &family[i];
+        if (o == p || !o->stage || !IsWindowVisible(o->window))
+            continue;
+        int k = o->art.size;
+        r = (RECT){o->x + k / 9, o->y, o->x + k - k / 9, o->y + k};
+        if (IntersectRect(&hit, &path, &r))
+            return 0;
+    }
+    return 1;
+}
+// Move one companion at a time. The anchor in the INI never follows a trip.
+static void stroll(ULONGLONG now) {
+    if (!canStroll())
+        return;
+    for (int i = 0; i < BUDDY_COUNT; i++)
+        if (family[i].walking)
+            return;
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *p = &family[i];
+        if (p->stage != p->parts || !p->stage || p->held || p->fallen || p->cheer || p->response ||
+            p->nextWalk > now || !IsWindowVisible(p->window))
+            continue;
+        p->nextWalk = now + 31000 + rand() % 25000;
+        int sign = rand() % 2 ? 1 : -1;
+        for (int k = 0; k < 4; k++) {
+            int span = (k < 2 ? 88 : 44) * p->art.scale * (k % 2 ? -sign : sign);
+            if (!pathFree(p, span))
+                continue;
+            p->excursion = span;
+            p->walking = now;
+            SetTimer(panel, BUDDY_FRAME, 32, NULL);
+            return;
+        }
+    }
+}
 #define GAZE_FRAME 78
 static wchar_t buddyPath[4096];
 static const wchar_t *slotNames[BUDDY_COUNT] = {L"Snow", L"Snow2", L"Snow3", L"Snow4"};
@@ -61,14 +125,16 @@ static void releaseBuddy(Buddy *pal) {
 static void putBuddy(Buddy *pal) {
     if (!pal->window)
         return;
-    if (!pal->stage || tucked || wide || locked || inFullScreen()) {
+    HMONITOR monitor = buddyScreen(pal);
+    if (!pal->stage || tucked || wide || locked || fullOn(monitor)) {
+        stopWalk(pal);
         ShowWindow(pal->window, SW_HIDE);
         return;
     }
     RECT area;
-    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0))
+    if (!workArea(monitor, &area))
         return;
-    int n = MulDiv(180 * pal->zoom, GetDpiForSystem(), 9600);
+    int n = MulDiv(180 * pal->zoom, monitorDpi(monitor), 9600);
     n = max(64, min(n, min(768, min(area.right - area.left, area.bottom - area.top))));
     if (!pal->dc || n != pal->art.size) {
         releaseBuddy(pal);
@@ -90,7 +156,7 @@ static void putBuddy(Buddy *pal) {
     float t = pal->cheer ? clamp01((now - pal->cheer) / 650.f) : 0;
     float fall = pal->fallen ? clamp01((now - pal->fallen) / 740.f) : 0;
     drawSculpt(&pal->art, pal->parts, pal->stage, pal->look, pal->roll, sinf(t * 3.14159265f), fall);
-    POINT pos = {pal->x, pal->y}, zero = {0};
+    POINT pos = {pal->x + pal->offset, max(area.top, pal->y - pal->hop)}, zero = {0};
     SIZE wh = {n, n};
     BLENDFUNCTION bf = {AC_SRC_OVER, 0, (BYTE)(255 * clamp01((1 - fall) * 3)), AC_SRC_ALPHA};
     LONG_PTR ex = GetWindowLongPtrW(pal->window, GWL_EXSTYLE);
@@ -118,8 +184,8 @@ static void lookAround(void) {
         if (!p->window || !IsWindowVisible(p->window) || !p->art.size || p->held || p->fallen ||
             p->stage != p->parts)
             continue;
-        float dx = (cursor.x - p->x) / p->art.scale - 90,
-              dy = (cursor.y - p->y) / p->art.scale - (p->parts == 3 ? 45 : 77);
+        float dx = (cursor.x - p->x - p->offset) / p->art.scale - 90,
+              dy = (cursor.y - p->y + p->hop) / p->art.scale - (p->parts == 3 ? 45 : 77);
         float distance = hypotf(dx, dy);
         float proximity = lively ? clamp01((300.f - distance) / 115.f) : 0;
         float gx = proximity * dx / fmaxf(54.f, distance), gy = proximity * dy / fmaxf(54.f, distance);
@@ -151,13 +217,14 @@ static void greetNeighbours(Buddy *source, ULONGLONG now) {
     }
 }
 static void buddyPulse(void) {
-    int hide = locked || wide || tucked || inFullScreen();
+    int hide = locked || wide || tucked;
     ULONGLONG now = GetTickCount64();
     for (int i = 0; i < BUDDY_COUNT; i++) {
         Buddy *p = &family[i];
         if (!p->stage || !p->window)
             continue;
-        if (hide) {
+        if (hide || fullOn(buddyScreen(p))) {
+            stopWalk(p);
             if (IsWindowVisible(p->window))
                 ShowWindow(p->window, SW_HIDE);
         } else {
@@ -182,6 +249,7 @@ static void buddyPulse(void) {
             }
         }
     }
+    stroll(now);
 }
 static void chooseBuddy(int i) {
     if (i == selected)
@@ -193,12 +261,16 @@ static void chooseBuddy(int i) {
 static void actOn(Buddy *pal, int kind, int value) {
     if (!pal->window || pal->fallen)
         return;
+    if (kind == 4 || kind == 5 || kind == 7)
+        stopWalk(pal);
     // 1 starts another base, 2 adds one ball, 3 changes the outfit.
     if (kind == 1 && !pal->stage && (value == 2 || value == 3)) {
         RECT r = {0}, desk = {0};
         GetWindowRect(panel, &r);
-        SystemParametersInfoW(SPI_GETWORKAREA, 0, &desk, 0);
-        int w = MulDiv(180 * pal->zoom, GetDpiForSystem(), 9600);
+        HMONITOR target = MonitorFromWindow(panel, MONITOR_DEFAULTTONEAREST);
+        if (!workArea(target, &desk))
+            return;
+        int w = MulDiv(180 * pal->zoom, monitorDpi(target), 9600);
         // Score positions on either side of the panel. Empty floor space
         // wins over an existing figure or an area covered by the panel.
         int best = INT_MAX;
@@ -250,7 +322,7 @@ static void actOn(Buddy *pal, int kind, int value) {
     else if (kind == 4) {
         int old = pal->zoom;
         pal->zoom = max(60, min(170, pal->zoom + value));
-        int d = MulDiv(180 * (pal->zoom - old), GetDpiForSystem(), 9600);
+        int d = MulDiv(180 * (pal->zoom - old), monitorDpi(buddyScreen(pal)), 9600);
         pal->x -= d / 2;
         pal->y -= d;
     } else if (kind == 5 && pal->stage) {
@@ -301,7 +373,22 @@ static void buddyFrame(void) {
             } else
                 running = 1;
         }
-        if (!pal->fallen && !pal->cheer && !pal->blinking)
+        int wasWalking = !!pal->walking;
+        if (pal->walking) {
+            float t = (now - pal->walking) / 5100.f;
+            if (t >= 1 || pal->fallen || pal->held || !canStroll() || !pathFree(pal, pal->excursion)) {
+                stopWalk(pal);
+            } else {
+                // Six small arcs. Land before turning, then retrace the path.
+                float step = fabsf(sinf(6 * 3.14159265f * t));
+                pal->offset = (int)roundf(pal->excursion * (.5f - .5f * cosf(6.2831853f * t)));
+                pal->hop = (int)roundf(pal->art.scale * 8 * step * step);
+                if (t > .46f && t < .49f && !pal->cheer)
+                    pal->cheer = now;
+                running = 1;
+            }
+        }
+        if (!wasWalking && !pal->fallen && !pal->cheer && !pal->blinking)
             continue;
         if (pal->blinking) {
             float age = (now - pal->blinking) / 185.f;
@@ -349,6 +436,14 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         return (pal->art.px[t.y * pal->art.size + t.x] >> 24) > 55 ? HTCLIENT : HTTRANSPARENT;
     }
     case WM_LBUTTONDOWN:
+        pal->grabbedX = pal->x;
+        pal->grabbedY = pal->y;
+        if (pal->walking) {
+            pal->x += pal->offset;
+            pal->y -= pal->hop;
+            stopWalk(pal);
+            pal->nextWalk = GetTickCount64() + 32000;
+        }
         GetCursorPos(&pal->anchor);
         pal->held = 1;
         pal->dragged = 0;
@@ -384,13 +479,21 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             ReleaseCapture();
             if (moved)
                 storeBuddy(pal);
-            else
+            else {
+                pal->x = pal->grabbedX;
+                pal->y = pal->grabbedY;
                 actOn(pal, 2, 0);
+            }
         }
         return 0;
     case WM_CAPTURECHANGED:
         if (pal->held && pal->dragged)
             storeBuddy(pal);
+        else if (pal->held) {
+            pal->x = pal->grabbedX;
+            pal->y = pal->grabbedY;
+            putBuddy(pal);
+        }
         pal->held = 0;
         return 0;
     case WM_MOUSEWHEEL:

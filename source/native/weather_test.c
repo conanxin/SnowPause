@@ -221,8 +221,54 @@ int main(void) {
     renderVillage(&scenery, 1, 9, 1);
     assert(!memcmp(prev, scenery.px, bytes));
     free(prev);
+    // An interior peak settles symmetrically, preserving the total residual.
+    resetDrifts(&s);
+    s.phase = 1;
+    s.level = .86f;
+    s.tick = 1;
+    Shelf roof = shelf(&s, (Edge){22, 102, 382, 192, 83}, 19);
+    float *ridge = roof.bank->excess;
+    ridge[41] = 6;
+    slump(&s, &roof, .045f);
+    assert(ridge[41] < 6 && ridge[40] > 0 && fabsf(ridge[40] - ridge[42]) < 1e-5f);
+    assert(fabsf(ridge[40] + ridge[41] + ridge[42] - 6) < 1e-5f);
+    s.phase = 2;
+    float stopped = ridge[41];
+    slump(&s, &roof, .2f);
+    assert(ridge[41] == stopped);
+    // Preserve the entire profile in normalized coordinates, including dents.
+    for (int i = 0; i < roof.samples; i++)
+        ridge[i] = -2 + 5.f * i / (roof.samples - 1);
+    Shelf resized = shelf(&s, (Edge){22, 102, 220, 192, 83}, 19);
+    assert(resized.samples < roof.samples);
+    for (int i = 0; i < resized.samples; i++)
+        assert(fabsf(ridge[i] - (-2 + 5.f * i / (resized.samples - 1))) < .0001f);
+    for (int i = 0; i < 4; i++)
+        ridge[i] = 6;
+    unsigned prevChunks = s.chunkNext;
+    overhang(&s, &resized, 0);
+    assert(s.chunkNext == prevChunks);
+    s.phase = 1;
+    s.edges[0] = (Edge){10, 45, 60, 110, 78};
+    overhang(&s, &resized, 1);
+    assert(s.chunkNext == prevChunks);
+    overhang(&s, &resized, 0);
+    assert(s.chunkNext == prevChunks + 1 && ridge[0] < 6);
+    Puff *slide = &s.puffs[MAX_PUFFS / 2 + prevChunks % (MAX_PUFFS / 2)];
+    assert(slide->chunk && slide->dx < 0 && slide->origin == 83);
+    for (int i = 0; i < 4; i++)
+        ridge[resized.samples - 1 - i] = 6;
+    overhang(&s, &resized, 0);
+    assert(s.chunkNext == prevChunks + 2);
+    assert(s.puffs[MAX_PUFFS / 2 + (prevChunks + 1) % (MAX_PUFFS / 2)].dx > 0);
+    for (int light = 1; light <= 3; light++) {
+        renderVillage(&scenery, 1, 2, 1);
+        paintSky(&scenery, light);
+        assert(scenery.px[(light == 2 ? 53 : 31) * 352 + (light == 3 ? 77 : 86)] >> 24);
+    }
     free(s.pixels);
-    puts("OK: 5 types, gust, gaze, blink, lights, tracks, occlusion, overlapping edges, bottom-only, hidden, "
+    puts("OK: slope, resize, overhang, day/night, 5 types, gust, gaze, blink, lights, tracks, occlusion, "
+         "overlapping edges, bottom-only, hidden, "
          "bounds, contrast, premultiplied "
          "pixels, side masks");
 }

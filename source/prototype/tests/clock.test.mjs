@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   defaults as p,
+  daylight,
   start,
   advance,
   progress,
@@ -101,4 +102,14 @@ test('month-end, year boundary and reproducible day seed', () => {
   assert.equal(shiftMonth('2025-1-1', -1), '2024-12-1')
   assert.equal(dateSeed('2026-12-16'), dateSeed('2026-12-16'))
   assert.notEqual(dateSeed('2026-12-16'), dateSeed('2026-12-17'))
+})
+
+test('light follows the local clock, with a manual override and conservative defaults', () => {
+  assert.deepEqual(
+    [5, 6, 7, 8, 15, 16, 17, 18, 23, 0].map((hour) => daylight(0, hour)),
+    [3, 2, 2, 1, 1, 2, 2, 3, 3, 3],
+  )
+  for (let hour = 0; hour < 24; hour++)
+    for (const fixed of [1, 2, 3]) assert.equal(daylight(fixed, hour), fixed)
+  assert.deepEqual([p.screens, p.sky, p.roam], [0, 0, false])
 })

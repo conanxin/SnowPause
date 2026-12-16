@@ -16,6 +16,11 @@ const msgs = [],
   surfaces = new WeakMap()
 let time = 0
 w.performance.now = () => time
+// jsdom assigns an opaque origin to file URLs. Model this WebView profile in memory.
+const profile = new Map()
+Object.defineProperty(w, 'localStorage', {
+  value: { getItem: (k) => profile.get(k) ?? null, setItem: (k, v) => profile.set(k, String(v)) },
+})
 w.matchMedia = () => ({ matches: false })
 w.chrome = { webview: Object.assign(events, { postMessage: (m) => msgs.push(m) }) }
 w.ResizeObserver = class {
@@ -116,6 +121,24 @@ for (const cv of previews)
       .data.some((x) => x > 0),
   )
 await click('布置冬景')
+assert(msgs.includes('monitors 0'))
+await click('白天')
+assert(d.querySelector('header svg.valley'))
+assert(msgs.includes('ambient 1 0'))
+await click('晨昏')
+assert.equal(msgs.at(-1), 'ambient 2 0')
+await click('夜晚')
+assert(!d.querySelector('header svg.valley'))
+await click('空闲和休息时，雪人会散步')
+assert.equal(msgs.at(-1), 'ambient 3 1')
+await click('全部屏幕')
+assert.equal(msgs.at(-1), 'monitors 2')
+await click('跟随面板')
+assert.equal(msgs.at(-1), 'monitors 1')
+await click('主屏')
+assert.equal(msgs.at(-1), 'monitors 0')
+const saved = JSON.parse(w.localStorage.getItem('sp-cfg'))
+assert(saved.roam && saved.sky === 3 && saved.screens === 0)
 await click('左下角')
 assert.equal(msgs.at(-1), 'scene 1 1 0 100 1')
 await click('关闭')

@@ -11,6 +11,9 @@ export const defaults = {
   contrast: 1,
   melody: [0, 0, 0],
   cabin: 0,
+  screens: 0,
+  sky: 0,
+  roam: false,
   lights: true,
   sceneSize: 100,
   lively: true,
@@ -73,4 +76,12 @@ export function progress(t) {
     : t.phase === 'holding'
       ? 0
       : 1 - t.left / t.duration
+}
+
+// 0 follows local wall time. No geolocation or weather service is needed.
+export function daylight(choice, hour = new Date().getHours()) {
+  if ([1, 2, 3].includes(choice)) return choice
+  if (hour >= 8 && hour < 16) return 1
+  if (hour >= 6 && hour < 18) return 2
+  return 3
 }

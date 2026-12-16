@@ -1130,42 +1130,55 @@ aside button {
   flex-direction: column;
   flex: 1;
 }
+.valley {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .decorPreview {
   position: relative;
-  height: 139px;
-  border-radius: 14px;
-  margin: 14px 0 7px;
-  background:
-    radial-gradient(ellipse at bottom, #5174a6, transparent 60%), linear-gradient(175deg, #102c53, #294c81);
-  display: grid;
-  place-items: center;
+  height: 100px;
+  overflow: hidden;
+  border-radius: 13px;
+  margin: 9px 0 4px;
+  background: #294c81;
 }
-.decorPreview img {
-  height: 136px;
-  width: auto;
+.decorPreview span {
+  position: absolute;
+  left: 10px;
+  top: 9px;
+  color: #fff;
+  font-size: 11px;
+  line-height: 21px;
+  padding: 0 9px;
+  background: #132e54a3;
+  border-radius: 11px;
 }
 .decorOptions,
 .decor .toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 51px;
-  min-height: 51px;
+  height: 40px;
+  min-height: 40px;
   font-size: 14px;
   border-bottom: 1px solid #dce6f3;
 }
 .decorOptions .pills {
-  width: 70%;
-  height: 38px;
+  width: 72%;
+  height: 34px;
   padding: 3px;
 }
 .decorOptions button {
-  font-size: 13px;
+  font-size: 12px;
+  padding: 0 5px;
 }
 .decor p {
   color: var(--quiet);
   font-size: 12px;
-  margin: 9px 0;
+  margin: 6px 0;
   line-height: 1.65;
 }
 .decor .apply {

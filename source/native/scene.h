@@ -30,9 +30,10 @@ static void scenePulse(int force) {
     }
     // Re-evaluate occlusion on heartbeats even with the lights off.
     RECT area;
-    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0))
+    HMONITOR target = focusMonitor();
+    if (!workArea(target, &area))
         return;
-    int n = min(1056, min(area.right - area.left, MulDiv(352 * sceneZoom, GetDpiForSystem(), 9600)));
+    int n = min(1056, min(area.right - area.left, MulDiv(352 * sceneZoom, monitorDpi(target), 9600)));
     if (n < 64)
         return;
     if (!village.px || n != village.size) {
@@ -60,6 +61,7 @@ static void scenePulse(int force) {
         r.top == pos.y)
         return;
     renderVillage(&village, sceneLights, sceneRounds, (unsigned)(GetTickCount64() / 1000));
+    paintSky(&village, illumination);
     SIZE size = {n, n / 2};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     if (UpdateLayeredWindow(scenery, NULL, &pos, &size, villageDC, &zero, 0, &blend, ULW_ALPHA) &&

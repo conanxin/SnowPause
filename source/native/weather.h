@@ -1,4 +1,4 @@
-// SnowPause. Premultiplied BGRA desktop layer. Works in physical primary-monitor pixels.
+// SnowPause. Premultiplied BGRA desktop layer. Works in local physical pixels for each selected display.
 #include <stdint.h>
 #include <math.h>
 #include <stdlib.h>
@@ -17,7 +17,7 @@ typedef struct {
 #define MAX_PUFFS 192
 typedef struct {
     unsigned key, seen, measured;
-    int x0, y0, lastWidth;
+    int x0, y0, lastWidth, samples;
     float excess[DRIFT_SAMPLES];
 } Drift;
 typedef struct {
@@ -34,7 +34,7 @@ typedef struct {
     Drift drifts[MAX_EDGES + 1];
     Puff puffs[MAX_PUFFS];
     uint32_t *pixels;
-    int phase, style, mode, compact, contrast, side;
+    int phase, style, mode, compact, contrast, side, light;
     float scale, level, front;
     Edge edges[MAX_EDGES];
     Particle flakes[MAX_FLAKES];
@@ -136,7 +136,20 @@ typedef struct {
 } Shelf;
 static Shelf shelf(Weather *s, Edge e, float depth) {
     int n = (int)fminf(DRIFT_SAMPLES, fmaxf(3, (e.r - e.l) / (3.6f * s->scale)));
-    return (Shelf){e, driftFor(s, e.seed), n, depth};
+    Drift *d = driftFor(s, e.seed);
+    // Stretch the profile with the ledge. Truncating the old array made a
+    // cleared patch disappear and then reappear when a window was resized.
+    if (d->samples && d->samples != n) {
+        float old[DRIFT_SAMPLES];
+        memcpy(old, d->excess, d->samples * sizeof(float));
+        for (int i = 0; i < n; i++) {
+            float u = (float)i * (d->samples - 1) / (n - 1);
+            int k = (int)u;
+            d->excess[i] = old[k] + (k + 1 < d->samples ? (u - k) * (old[k + 1] - old[k]) : 0);
+        }
+    }
+    d->samples = n;
+    return (Shelf){e, d, n, depth};
 }
 static float sampleIndex(Shelf *b, float x) {
     return sat((x - b->edge.l) / (float)(b->edge.r - b->edge.l)) * (b->samples - 1);
@@ -269,17 +282,64 @@ static int landChunk(Weather *s, Puff *p, float lastX, float lastY, Shelf *ledge
     spray(s, impactX, impactY, 4, 48 + load * 6, hit->edge.seed);
     return 1;
 }
+// Flux is computed from the old profile, so a slide has no scan direction bias.
+// Shallow snow settles gradually. A steep ridge slides much faster. Limit
+// incoming and outgoing flux per side before applying the equal/opposite pair.
+static void slump(Weather *s, Shelf *b, float dt) {
+    if (dt <= 0 || s->phase != 1)
+        return;
+    Edge e = b->edge;
+    float *a = b->bank->excess, change[DRIFT_SAMPLES] = {0};
+    float spacing = (float)(e.r - e.l) / (b->samples - 1) / s->scale;
+    float threshold = .52f * spacing;
+    float slow = .5f * (1 - expf(-dt * .83f)), fast = .5f * (1 - expf(-dt * 13.f));
+    for (int i = 1; i < b->samples; i++) {
+        int hi = a[i] > a[i - 1] ? i : i - 1, lo = 2 * i - 1 - hi;
+        float diff = a[hi] - a[lo];
+        float amount = diff * slow + fmaxf(0, diff - threshold) * (fast - slow);
+        amount = fminf(amount, fmaxf(0, b->depth * .34f - a[lo]) * .5f);
+        change[hi] -= amount;
+        change[lo] += amount;
+    }
+    for (int i = 0; i < b->samples; i++)
+        a[i] += change[i];
+}
+// Overloaded shoulders spill from the ledge, not the desktop floor. Group
+// neighbouring cells into a single clump that can land on a lower window.
+static void overhang(Weather *s, Shelf *b, int prior) {
+    Edge e = b->edge;
+    if (e.seed == 0xffffffffu || s->phase != 1 || e.t < 1 || b->samples < 9 || s->level < .2f)
+        return;
+    for (int side = -1; side <= 1; side += 2) {
+        float x = side < 0 ? e.l : e.r - 1;
+        if (x < 0 || x >= s->width || hiddenAt(s, (int)x, e.t - 1, prior))
+            continue;
+        float *a = b->bank->excess, loose = 0;
+        int edge = side < 0 ? 0 : b->samples - 1;
+        for (int j = 0; j < 4; j++)
+            loose += fmaxf(0, a[edge - j * side] - .085f * b->depth);
+        if (loose < b->depth * .48f)
+            continue;
+        float weight = 0;
+        for (int j = 0; j < 4; j++) {
+            int k = edge - j * side;
+            float take = fmaxf(0, a[k] - .085f * b->depth) * .68f;
+            a[k] -= take;
+            weight += take;
+        }
+        Puff *bit = &s->puffs[MAX_PUFFS / 2 + s->chunkNext++ % (MAX_PUFFS / 2)];
+        *bit = (Puff){
+            x,      e.t - 2 * s->scale, side * (18 + 12 * random01()) * s->scale, 4 * s->scale, 2.75f, 1,
+            e.seed, weight * .28f};
+    }
+}
 static void settle(Weather *s, Shelf *b, float dt, int prior) {
     shed(s, b, prior);
     windDrift(s, b, dt);
     float *a = b->bank->excess;
     Edge e = b->edge;
-    for (int i = 1; i < b->samples; i++) {
-        float diff = a[i] - a[i - 1];
-        float moved = diff * dt * .42f + copysignf(fmaxf(0, fabsf(diff) - 1.55f), diff) * .28f;
-        a[i] -= moved;
-        a[i - 1] += moved;
-    }
+    slump(s, b, dt);
+    overhang(s, b, prior);
     if (s->phase != 1 || !s->mouseValid || s->mouseSpeed < 65 || s->mx < e.l || s->mx >= e.r)
         return;
     if (hiddenAt(s, (int)s->mx, (int)s->my, prior))
@@ -321,6 +381,10 @@ static void paintBank(Weather *s, Shelf *b, int prior) {
                 color = s->contrast == 2 ? 0xe977a5d0u : s->contrast ? 0xd47b9ec1u : 0xb47795adu;
             else if (j == n - 2 || ((x * 17 + j * 31) % 93 == 1 && f > .4f))
                 color = 0xffffffffu;
+            if (j != n - 1 && s->light == 2 && f > .48f)
+                color = j == n - 2 ? 0xfffff8e7u : 0xffffe9d9u;
+            if (j != n - 1 && s->light == 1 && f > .35f)
+                color = j == n - 2 ? 0xffffffffu : 0xffecf8ffu;
             s->pixels[(size_t)y * s->width + x] = color;
         }
     }
