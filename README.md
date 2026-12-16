@@ -6,10 +6,29 @@
 
 <p>
 <img src="docs/timer.png" width="390" alt="雪间主面板，雪夜木屋、25 分钟计时器与专注按钮">
-<img src="docs/settings.png" width="390" alt="桌面雪景，展示五种雪、三档对比度与四种显示范围">
+<img src="docs/dusk.png" width="390" alt="晨昏光线下的主面板">
 </p>
 
-## v0.5.0 · 一轮专注，一幅雪景
+## v0.6.0 · 雪人出门散步
+
+<img src="docs/walk.gif" width="780" alt="Windows 录屏，雪人向木屋跳过去、抬手、再回到起点">
+
+进入 **桌面雪景 → 布置冬景**，可以分别调整光线、飘雪屏幕和雪人动作。想看雪人出去走走，先堆好一位雪人，开启「空闲和休息时，雪人会散步」，在它旁边留一点空地。点「开始专注」时，雪人就回到原处。
+
+<p>
+<img src="docs/day.png" width="252" alt="白天，晴朗的雪山和林间木屋">
+<img src="docs/settings.png" width="252" alt="桌面雪景设置">
+<img src="docs/scene.png" width="252" alt="冬景设置中可以切换光线、屏幕和散步">
+</p>
+
+- **光线**　默认随电脑时间在白天、晨昏和雪夜间切换，也能固定一种。无需定位。光线影响计时面板、屋顶上方的天空和窗沿积雪的颜色。
+- **多屏**　默认只在主屏飘雪。选「跟随面板」后把计时面板拖到另一屏，雪景一起移动。选「全部屏幕」时，各屏工作区分别绘制，木屋只在面板所在屏出现。雪人可以单独拖到另一块屏幕。
+- **积雪**　拖窄窗口时，扫开的雪痕会随窗宽变化。陡坡比缓坡更快摊开，窗沿两端堆厚的雪会结团落下。
+- **验证范围**　Windows 10 单屏实测，另有模拟双屏的 Win32 测试。实体双屏、混合缩放与 Windows 11 待实机验证。
+
+[查看设计、测试数据和当前限制](docs/DEVELOPMENT.md)
+
+## 一轮专注，一幅雪景
 
 在「桌面雪景」里选「动态」，点「试玩 15 秒」。起初只有几片小雪，过半后风吹着雪花斜斜掠过，临近休息时逐渐平静。正式专注会按时长把这段天气铺开。原有细雪、粉雪、霰粒、风雪仍然可选。
 
@@ -20,7 +39,6 @@
 - **留下今天的雪景。** 点主面板底部的「今日」或托盘里的「专注日历」，按月查看活跃天数、轮次和分钟。每天的山林和月色不同，轮次会增加星光，时长改变岸边雪量。有完整记录的日期可保存 1440 × 540 PNG。
 
 <p>
-<img src="docs/scene.png" width="350" alt="布置冬景，设置木屋位置、大小、灯光和雪人反应">
 <img src="docs/calendar.png" width="350" alt="独立测试数据完成一轮一分钟专注后，月历亮起当天的标记">
 </p>
 
@@ -82,10 +100,10 @@
 | --- | --- |
 | 智能避让 | 避开普通窗口的内容区，在窗沿积雪。主工作窗口最大化时只在两侧和底部下雪，把中央留给正文。 |
 | 仅底边 | 屏幕工作区下方，适合希望减少动效时使用。 |
-| 全屏飘雪 | 覆盖主屏工作区，可穿透鼠标点击、拖动和滚轮。 |
+| 全屏飘雪 | 覆盖选定的屏幕工作区，可穿透鼠标点击、拖动和滚轮。 |
 | 关闭雪景 | 继续计时和提醒，停止飘雪与积雪。常驻木屋和雪人单独开关。 |
 
-当其他前台应用占满整个主屏（如全屏放映）时，以上雪层自动隐藏。最大化与全屏是两个不同状态。
+当前台应用占满一块屏幕（如全屏放映）时，该屏上的雪层自动隐藏，其余屏幕仍可飘雪。最大化与全屏是两个不同状态。
 
 ## 日常使用
 
@@ -97,7 +115,7 @@
 
 ## 开发
 
-[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.4.0 至 v0.5.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.4.0...v0.5.0)
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.5.0 至 v0.6.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.5.0...v0.6.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 
@@ -112,7 +130,7 @@ Linux 或 WSL 可运行 `bash source/build.sh`。输出目录为 `source/out`。
 
 ## English
 
-SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
+SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. Version 0.6 adds morning and evening light, independent display surfaces and opt-in walks for idle snowmen. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
 
 ## 致谢
 
