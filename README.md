@@ -2,12 +2,31 @@
 
 一个给 Windows 用的桌面番茄钟。专注时，雪落在窗口上沿。休息时，积雪慢慢融化，你可以拖动雪球堆几个小伙伴，或者在雪地里写字，留下一张贺卡。
 
-**[下载 Windows x64 最新版](https://github.com/conanxin/SnowPause/releases/latest)**　·　[构建说明](source/BUILD.md)　·　[反馈问题](https://github.com/conanxin/SnowPause/issues)　·　[MIT](LICENSE)
+**[下载 Windows x64 最新版](https://github.com/conanxin/SnowPause/releases/latest)**　·　[开发记录与实测](docs/DEVELOPMENT.md)　·　[构建说明](source/BUILD.md)　·　[反馈问题](https://github.com/conanxin/SnowPause/issues)　·　[MIT](LICENSE)
 
 <p>
 <img src="docs/timer.png" width="390" alt="雪间主面板，雪夜木屋、25 分钟计时器与专注按钮">
-<img src="docs/settings.png" width="390" alt="桌面雪景，展示四种雪、三档对比度与四种显示范围">
+<img src="docs/settings.png" width="390" alt="桌面雪景，展示五种雪、三档对比度与四种显示范围">
 </p>
+
+## v0.5.0 · 一轮专注，一幅雪景
+
+在「桌面雪景」里选「动态」，点「试玩 15 秒」。起初只有几片小雪，过半后风吹着雪花斜斜掠过，临近休息时逐渐平静。正式专注会按时长把这段天气铺开。原有细雪、粉雪、霰粒、风雪仍然可选。
+
+<img src="docs/village.png" width="740" alt="在深蓝测试背景上，飘雪经过亮灯的木屋、圣诞树和两位雪人">
+
+- **把木屋放在桌面。** 进入「桌面雪景 → 布置冬景」，选左下角或右下角。木屋会避开计时面板，鼠标可直接点到后面的窗口。提供三档大小，可关掉灯光与炊烟。完成一轮，屋前多一对脚印，最多八对，次日重新开始。
+- **跟雪人打个招呼。** 鼠标靠近时，雪人会转头看过来。点一下堆好的雪人，附近的伙伴会接着挥手。可以在「布置冬景」关闭这些小动作。
+- **留下今天的雪景。** 点主面板底部的「今日」或托盘里的「专注日历」，按月查看活跃天数、轮次和分钟。每天的山林和月色不同，轮次会增加星光，时长改变岸边雪量。有完整记录的日期可保存 1440 × 540 PNG。
+
+<p>
+<img src="docs/scene.png" width="350" alt="布置冬景，设置木屋位置、大小、灯光和雪人反应">
+<img src="docs/calendar.png" width="350" alt="独立测试数据完成一轮一分钟专注后，月历亮起当天的标记">
+</p>
+
+下面是测试版真实导出的每日雪景。升级只接续本机仍保存的有日期统计，旧邮票没有日期，无法据此重建早期日历。
+
+<img src="docs/daily.png" width="740" alt="冬夜山湖与木屋，左侧标有日期和一轮一分钟的测试记录">
 
 ## 冬日收藏
 
@@ -64,7 +83,7 @@
 | 智能避让 | 避开普通窗口的内容区，在窗沿积雪。主工作窗口最大化时只在两侧和底部下雪，把中央留给正文。 |
 | 仅底边 | 屏幕工作区下方，适合希望减少动效时使用。 |
 | 全屏飘雪 | 覆盖主屏工作区，可穿透鼠标点击、拖动和滚轮。 |
-| 关闭雪景 | 继续计时和提醒，停止桌面绘制。 |
+| 关闭雪景 | 继续计时和提醒，停止飘雪与积雪。常驻木屋和雪人单独开关。 |
 
 当其他前台应用占满整个主屏（如全屏放映）时，以上雪层自动隐藏。最大化与全屏是两个不同状态。
 
@@ -74,9 +93,11 @@
 - 拖动顶部插画移动面板。减号收进托盘，左键恢复，右键开始、暂停、继续或隐藏雪景。再次运行程序可以唤回已有实例。
 - 细雪、粉雪、霰粒、风雪各有不同速度和轨迹。落雪、壁炉、松林风声三条环境音可叠加。
 - 空闲或休息时，打开「雪地写字」，画完后生成并保存 PNG。退出前请先保存笔迹。
-- 无需账号。设置、当日统计、冬日收藏和雪人配置保存在本机目录 `%LOCALAPPDATA%\SnowPause`，默认不设置开机自启。
+- 无需账号。设置、专注日历、冬日收藏和雪人配置保存在本机目录 `%LOCALAPPDATA%\SnowPause`，默认不设置开机自启。
 
 ## 开发
+
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.4.0 至 v0.5.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.4.0...v0.5.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 
@@ -91,7 +112,7 @@ Linux 或 WSL 可运行 `bash source/build.sh`。输出目录为 `source/out`。
 
 ## English
 
-SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
+SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
 
 ## 致谢
 
