@@ -18,7 +18,7 @@ static void releaseScene(void) {
     villageDC = NULL;
     village.px = NULL;
 }
-static void scenePulse(int force) {
+static void cabinPulse(int force) {
     if (!scenery)
         return;
     if (!scenePosition || wide || locked || inFullScreen()) {

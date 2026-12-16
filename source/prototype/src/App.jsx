@@ -20,6 +20,7 @@ import {
   NotePencil,
   FastForward,
   Coffee,
+  Campfire,
 } from '@phosphor-icons/react'
 import {
   defaults,
@@ -43,6 +44,7 @@ import { album, reward } from './winter'
 import { Collection } from './Collection'
 import { record } from './history'
 import { Calendar } from './Calendar'
+import { Playground } from './Playground'
 import { Valley } from './Valley'
 import cap from './buddy0.png'
 import pine from './buddy1.png'
@@ -58,6 +60,7 @@ const types = ['细雪', '粉雪', '霰粒', '风雪', '动态'],
   zones = [native ? '智能避让' : '桌面留白', '仅底边', '全屏飘雪', '关闭雪景']
 const contrasts = ['轻柔', '清晰', '醒目']
 const titles = {
+  park: '雪人乐园',
   calendar: '专注日历',
   scene: '布置冬景',
   winter: '冬日收藏',
@@ -99,8 +102,14 @@ export function App() {
     [hidden, setHidden] = useState(false),
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
+  const [match, setMatch] = useState([0, 0, 0, 0, 0, 0])
+  const [blocked, setBlocked] = useState(false)
   const [hour, setHour] = useState(() => new Date().getHours())
   const light = daylight(cfg.sky, hour)
+  useEffect(
+    () => send(['park', cfg.forest, cfg.groveSpot, Number(cfg.autoPlay)].join(' ')),
+    [cfg.forest, cfg.groveSpot, cfg.autoPlay],
+  )
   useEffect(() => send('monitors ' + cfg.screens), [cfg.screens])
   useEffect(() => send('ambient ' + light + ' ' + Number(cfg.roam)), [light, cfg.roam])
   const [[parts, stage, look, zoom, pass, slot = 0, used = 0, tucked = 0, scarf = 0, face = 0], setBuddy] =
@@ -172,6 +181,23 @@ export function App() {
     }
   }
   function key(k) {
+    if (typeof k === 'string' && k.startsWith('match ')) {
+      setBlocked(false)
+      setMatch(k.slice(6).split(' ').map(Number))
+      return
+    }
+    if (k === 'parkBlocked') {
+      setBlocked(true)
+      return
+    }
+    if (k === 'park' && !writing) {
+      nav('park')
+      return
+    }
+    if (k === 'escape' && match[0]) {
+      send('activity 0')
+      return
+    }
     if (typeof k === 'string' && k.startsWith('buddy ')) {
       setBuddy(k.split(' ').slice(1).map(Number))
       return
@@ -451,6 +477,10 @@ export function App() {
                       <img src={outfits[look]} alt="" />
                       堆雪人
                     </button>
+                    <button className="parkLink" aria-label="雪人乐园" onClick={() => nav('park')}>
+                      <Campfire size={17} weight="fill" />
+                      {match[0] ? '玩雪中' : '玩雪'}
+                    </button>
                     <button aria-label="冬日收藏" className="winterLink" onClick={() => nav('winter')}>
                       <TreeEvergreen weight="fill" size={19} />
                       {pending ? '拆礼物 · ' + pending : rest && t.demo ? '试玩礼物' : '冬日收藏'}
@@ -506,6 +536,23 @@ export function App() {
                     <ArrowLeft />
                   </button>
                   <h2>{titles[panel]}</h2>
+                  {panel === 'buddy' && native && (
+                    <button className="drawMore" onClick={() => nav('park')}>
+                      <Campfire size={16} />
+                      雪人乐园
+                    </button>
+                  )}
+                  {panel === 'park' && native && (
+                    <button
+                      className="drawMore"
+                      onClick={() => {
+                        if (match[0]) send('activity 0')
+                        nav('buddy')
+                      }}
+                    >
+                      堆雪人
+                    </button>
+                  )}
                   {panel === 'snow' && native && (
                     <button className="drawMore" onClick={() => nav('scene')}>
                       <TreeEvergreen size={17} />
@@ -518,6 +565,17 @@ export function App() {
                     </button>
                   )}
                 </div>
+                {panel === 'park' && native && (
+                  <Playground
+                    cfg={cfg}
+                    change={change}
+                    match={match}
+                    blocked={blocked}
+                    send={send}
+                    canPlay={free || t.phase === 'rest'}
+                    Toggle={Toggle}
+                  />
+                )}
                 {panel === 'calendar' && <Calendar days={days} today={day.date} />}
                 {panel === 'scene' && native && (
                   <div className="decor">
@@ -543,7 +601,11 @@ export function App() {
                               <button
                                 key={v}
                                 aria-pressed={cfg[key] === set}
-                                onClick={() => change({ [key]: set })}
+                                onClick={() =>
+                                  change(
+                                    key === 'cabin' && set ? { cabin: set, groveSpot: 0 } : { [key]: set },
+                                  )
+                                }
                               >
                                 {key === 'sceneSize' ? v + '%' : v}
                               </button>
@@ -562,13 +624,15 @@ export function App() {
                       空闲和休息时，雪人会散步
                     </Toggle>
                     <p>
-                      {cfg.roam
-                        ? '堆好的雪人会在附近走走，再回到原位。'
-                        : cfg.screens === 2
-                          ? '各屏幕独立飘雪，木屋跟随计时面板。'
-                          : cfg.screens === 1
-                            ? '把计时面板拖到另一块屏幕，飘雪和木屋跟着走。'
-                            : '自动光线随本机时间变化，木屋可穿透鼠标。'}
+                      {cfg.groveSpot
+                        ? '当前显示常驻森林。选择木屋位置可切回木屋。'
+                        : cfg.roam
+                          ? '堆好的雪人会在附近走走，再回到原位。'
+                          : cfg.screens === 2
+                            ? '各屏幕独立飘雪，木屋跟随计时面板。'
+                            : cfg.screens === 1
+                              ? '把计时面板拖到另一块屏幕，飘雪和木屋跟着走。'
+                              : '自动光线随本机时间变化，木屋可穿透鼠标。'}
                     </p>
                     <button className="blue apply" onClick={() => nav('')}>
                       完成
@@ -864,7 +928,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.6.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.7.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15

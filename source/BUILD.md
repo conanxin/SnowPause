@@ -79,3 +79,33 @@ zig cc -target x86_64-windows-gnu -O1 -Wall -Wno-unknown-pragmas -luuid -Inative
 ```
 
 实机可把两位雪人隔开一个身位，再勾选「空闲和休息时，雪人会散步」。留出活动空间，观察一轮往返，下一轮开始时点「试玩 15 秒」。雪人应回到原位，专注期间不自动走动。单屏下三个屏幕选项都应只显示一个雪层。
+
+## v0.7.0 雪人乐园
+
+在 source 目录运行。以下原生测试只需 C11 和数学库。
+
+```bash
+cc -std=c11 -O2 native/play_test.c -lm -o /tmp/snowpause-play
+/tmp/snowpause-play
+```
+
+- `native/play.h` 的时钟与 Win32 定时器分离。测试覆盖六球接力、落地判定、连续按键、漏帧、助推的帧率独立性、换向时的球心和转角、半径与地面接触。
+- `native/grove.h` 与 `native/sculpt.h` 合成桌面图像。五种宽度各测试三处地点、三种活动和操作前后两种状态，共 90 帧，检查边界与预乘透明度。可加 `-fsanitize=address,undefined` 复测。
+- `native/outing.h` 控制实际桌面窗口、参与者选择和结束恢复。`prototype/src/Playground.jsx` 管理操作面板。上述 `node qa/embedded.mjs` 也会检查切换活动、按键状态、成绩、重玩及常驻森林选项。
+- 在 Windows 上用两位雪人开始活动，检查每次点击的响应，再直接更换场景，最后结束，确认两人原位恢复。收起全部雪人后手动开玩应临时邀请两位伙伴。将普通窗口放在雪场下方，直接点击火堆或雪球所在位置，下层窗口应收到点击。
+
+随源码提交了九张 WebP 预览图。修改渲染器后可用 Linux 或 WSL 的 ImageMagick 重绘，再重新构建前端。
+
+```bash
+cc -std=c11 -O2 qa/park_preview.c -lm -o /tmp/snowpause-park
+for place in 0 1 2; do
+  for activity in 1 2 3; do
+    case "$activity" in
+      1) t=1.09 ;;
+      2) t=9.8 ;;
+      3) t=4.35 ;;
+    esac
+    /tmp/snowpause-park "$place" "$activity" "$t" | convert -size 720x260 -depth 8 rgba:- -quality 85 -strip "prototype/src/park$place$activity.webp"
+  done
+done
+```

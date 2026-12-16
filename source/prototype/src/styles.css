@@ -1287,3 +1287,132 @@ aside button {
 .calendarBottom a:hover {
   background: #d5e7fc;
 }
+.native .playRow .parkLink {
+  color: #94481d;
+  background: #fff0dc;
+}
+.native .playRow .parkLink:hover {
+  background: #ffe2bf;
+}
+.native .playRow button {
+  padding: 0 3px;
+  min-width: 0;
+  font-size: 12px;
+}
+.native .playRow img {
+  width: 26px;
+  height: 26px;
+}
+.playground {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 12px;
+}
+.playArt {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(#0a1b44, #224775);
+  height: 152px;
+  border-radius: 15px;
+}
+.playArt.area1 {
+  background: linear-gradient(#0d2c56, #436584);
+}
+.playArt.area2 {
+  background: linear-gradient(#11163d, #294775);
+}
+.playArt img {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.playArt i {
+  background: #8de0f3;
+  height: 3px;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transition: width 0.1s linear;
+}
+.gameTop {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  top: 9px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.7px;
+  color: #e0efff;
+  font-variant-numeric: tabular-nums;
+}
+.gameModes,
+.gameActions {
+  display: flex;
+  gap: 7px;
+  margin-top: 11px;
+}
+.gameModes button {
+  border: 1px solid #d6e1ef;
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+  color: #485f7a;
+  font-size: 13px;
+  flex: 1;
+  height: 39px;
+  gap: 5px;
+  padding: 0 3px;
+}
+.gameModes button[aria-pressed='true'] {
+  border-color: #6597de;
+  color: #2357b1;
+  background: #e5f0ff;
+}
+.gameModes button:nth-child(3) svg {
+  color: #d46929;
+}
+.playground .gameStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #455f82;
+  font-size: 12px;
+  height: 36px;
+  padding: 0 2px;
+}
+.gameStatus b {
+  color: #165891;
+}
+.gameActions {
+  margin: 0 0 9px;
+}
+.gameActions button {
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 600;
+  height: 43px;
+}
+.gameActions .blue {
+  flex: 1;
+}
+.gameActions button:not(.blue) {
+  width: 97px;
+  background: #e5ecf6;
+  color: #375073;
+}
+.playground .toggle,
+.playground .decorOptions {
+  height: 44px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.playground small {
+  font-size: 12px;
+  color: #536d8c;
+  margin-top: 9px;
+}

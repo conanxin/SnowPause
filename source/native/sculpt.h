@@ -11,7 +11,10 @@ typedef struct {
     float scale;
     int scarf, face; // 0 follows outfit, otherwise 1..3; 0 smile, 1 sleepy, 2 surprised
     float gazeX, gazeY, blink;
+    int rows;               // zero on the square snowman and cabin canvases
+    float lean, reach, arm; // optional shift, inside arm direction, hand lift
 } Art;
+static int artRows(const Art *c) { return c->rows ? c->rows : c->size; }
 static float clamp01(float n) { return fminf(1.f, fmaxf(0.f, n)); }
 static uint32_t mixRGB(uint32_t a, uint32_t b, float t) {
     uint32_t v = 0;
@@ -35,7 +38,7 @@ static void dotOver(uint32_t *d, uint32_t col, float a) {
 static void oval(Art *c, float x, float y, float w, float h, unsigned lit, unsigned dim, float alpha) {
     float k = c->scale;
     int l = (int)fmaxf(0, (x - w) * k - 1), r = (int)fminf(c->size, (x + w) * k + 2);
-    int t = (int)fmaxf(0, (y - h) * k - 1), b = (int)fminf(c->size, (y + h) * k + 2);
+    int t = (int)fmaxf(0, (y - h) * k - 1), b = (int)fminf(artRows(c), (y + h) * k + 2);
     for (int j = t; j < b; j++)
         for (int i = l; i < r; i++) {
             float u = ((i + .5f) / k - x) / w, v = ((j + .5f) / k - y) / h, q = u * u + v * v;
@@ -51,7 +54,7 @@ static void stroke(Art *c, float x, float y, float u, float v, float radius, uns
     int l = (int)fmaxf(0, (fminf(x, u) - radius) * k - 1),
         r = (int)fminf(c->size, (fmaxf(x, u) + radius) * k + 2);
     int t = (int)fmaxf(0, (fminf(y, v) - radius) * k - 1),
-        b = (int)fminf(c->size, (fmaxf(y, v) + radius) * k + 2);
+        b = (int)fminf(artRows(c), (fmaxf(y, v) + radius) * k + 2);
     for (int j = t; j < b; j++)
         for (int i = l; i < r; i++) {
             float sx = (i + .5f) / k - x, sy = (j + .5f) / k - y;
@@ -90,13 +93,20 @@ static void drawSculpt(Art *c, int stages, int built, int look, float roll, floa
     float head = mid - (stages == 3 ? 36 : 48);
     float hX = 90 + sin(4 * bounce) * 2 + 47 * fall, hY = head + (147 - head) * fall * fall;
     float still = 1.f - fall;
-    hX += 3.2f * c->gazeX * still;
+    hX += (3.2f * c->gazeX + c->lean) * still;
     hY += (1.75f * c->gazeY + 1.3f * joy) * still;
-    float mX = 90 - 40 * fall, mY = mid + (139 - mid) * fall * fall;
+    float mX = 90 + c->lean * .42f - 40 * fall, mY = mid + (139 - mid) * fall * fall;
     if (done && fall < .32f) {
         for (int k = -1; k <= 1; k += 2) {
             float a = 90 + k * 51, b = mid - 14 + (stages == 2 ? 0 : 2) - (k == 1 ? joy * 16 : 0);
-            stroke(c, 90 + k * 17, mid + 1, a, b, 2.5f, 0x724431);
+            if (k == c->reach) {
+                b = mid - 13 - c->arm;
+                a += k * 3;
+                float elbow = mid + 4 - c->arm * .46f;
+                stroke(c, 90 + k * 16, mid + 1, 90 + k * 36, elbow, 2.8f, 0x653b2a);
+                stroke(c, 90 + k * 36, elbow, a, b, 2.5f, 0x724431);
+            } else
+                stroke(c, 90 + k * 17, mid + 1, a, b, 2.5f, 0x724431);
             stroke(c, a, b, a + k * 12, b - 11, 2.1f, 0x774631);
             stroke(c, a, b, a + k * 15, b + 1, 1.9f, 0x704031);
             stroke(c, a - k * 4, b, a - k * 5, b - 11, 1.8f, 0x815238);

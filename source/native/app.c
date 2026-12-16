@@ -1,4 +1,4 @@
-// SnowPause 0.6.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.7.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -98,6 +98,7 @@ static void post(LPCWSTR msg) {
 }
 #include "scene.h"
 #include "buddy.h"
+#include "outing.h"
 static void trayIcon(BOOL init) {
     tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     LPCWSTR labels[] = {L"准备专注", L"专注中", L"暂停", L"休息", L"休息结束"};
@@ -136,6 +137,9 @@ static void menu(void) {
         AppendMenuW(m, MF_STRING, 6, L"试玩 15 秒");
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
+    AppendMenuW(m, MF_STRING, 12, L"雪人乐园…");
+    if (park.game.mode)
+        AppendMenuW(m, MF_STRING, 13, L"结束玩雪");
     AppendMenuW(m, MF_STRING, 8, tucked ? L"显示全部雪人" : L"收起全部雪人");
     AppendMenuW(m, MF_STRING, 9, L"冬日收藏…");
     AppendMenuW(m, MF_STRING, 10, L"专注日历…");
@@ -170,13 +174,41 @@ static void menu(void) {
         showPanel(TRUE);
         post(id == 10 ? L"calendar" : L"scene");
     }
+    if (id == 12) {
+        showPanel(TRUE);
+        post(L"park");
+    }
+    if (id == 13)
+        endMatch();
     if (id == 5)
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
+    int theme, spot, autoRest, action;
+    if (swscanf(msg, L"park %d %d %d", &theme, &spot, &autoRest) == 3) {
+        if (theme < 0 || theme > 2 || spot < 0 || spot > 2)
+            return;
+        park.theme = theme;
+        park.spot = spot;
+        park.autoRest = !!autoRest;
+        scenePulse(1);
+        return;
+    }
+    if (swscanf(msg, L"activity %d", &action) == 1) {
+        if (action == 0)
+            endMatch();
+        else if (action == 4) {
+            matchFrame();
+            if (join7(&park.game))
+                matchReport(1);
+        } else if (action >= 1 && action <= 3)
+            startMatch(action);
+        return;
+    }
     int mode;
     if (swscanf(msg, L"monitors %d", &mode) == 1) {
         if (mode >= 0 && mode <= 2 && mode != screenMode) {
+            endMatch();
             screenMode = mode;
             schedule();
             scenePulse(1);
@@ -229,6 +261,11 @@ static void command(LPCWSTR msg) {
         snow.style = sty;
         snow.mode = zone;
         remaining = left;
+        if (ph != prev) {
+            endMatch();
+            if (ph == 3 && park.autoRest && !tucked && playAllowed())
+                startMatch(1 + (park.which++ % 3));
+        }
         if (ph != prev || oldMode != zone || !lev)
             schedule();
         trayIcon(FALSE);
@@ -260,6 +297,8 @@ static void command(LPCWSTR msg) {
             if (next)
                 GetWindowRect(panel, &beforeWriting);
             wide = next;
+            if (wide)
+                endMatch();
             if (!wide && MonitorFromRect(&beforeWriting, MONITOR_DEFAULTTONULL)) {
                 SetWindowPos(panel, NULL, beforeWriting.left, beforeWriting.top,
                              beforeWriting.right - beforeWriting.left,
@@ -397,6 +436,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         break;
     case WM_DISPLAYCHANGE:
         if (displayReady) {
+            endMatch();
             closeDisplays();
             schedule();
             resizePanel(FALSE);
@@ -406,6 +446,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         return 0;
     case WM_SETTINGCHANGE:
         if (a == SPI_SETWORKAREA && displayReady) {
+            endMatch();
             closeDisplays();
             schedule();
             resizePanel(FALSE);
@@ -414,6 +455,8 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         }
         break;
     case WM_TIMER:
+        if (a == PARK_FRAME)
+            matchFrame();
         if (a == BUDDY_FRAME)
             buddyFrame();
         if (a == GAZE_FRAME)
@@ -437,6 +480,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_WTSSESSION_CHANGE:
         if (a == WTS_SESSION_LOCK) {
             locked = TRUE;
+            endMatch();
             buddyPulse();
             scenePulse(1);
             post(L"suspend");
@@ -481,6 +525,10 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         quitting = TRUE;
         KillTimer(w, BUDDY_FRAME);
         KillTimer(w, GAZE_FRAME);
+        KillTimer(w, PARK_FRAME);
+        freePark();
+        if (park.hwnd)
+            DestroyWindow(park.hwnd);
         closeFamily();
         releaseScene();
         if (scenery)
@@ -579,6 +627,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
         CreateDirectoryW(data, NULL);
         initBuddy(data);
         makeScene();
+        makePark();
         wcscat(data, L"\\WebView");
         if (FAILED(create(NULL, data, NULL, &env)))
             fail();

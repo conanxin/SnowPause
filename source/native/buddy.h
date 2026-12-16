@@ -18,6 +18,10 @@ typedef struct {
     ULONGLONG nextWave, nextBlink, blinking, response;
 } Buddy;
 static Buddy family[BUDDY_COUNT];
+static int onStage;
+static HWND parkWindow;
+static void endMatch(void);
+static void startMatch(int mode);
 static int selected, tucked, lively = 1, roam;
 static HMONITOR buddyScreen(Buddy *p) {
     int radius = p->art.size ? p->art.size / 2 : 90;
@@ -45,6 +49,9 @@ static int pathFree(Buddy *p, int distance) {
         IntersectRect(&hit, &path, &r))
         return 0;
     if (scenery && IsWindowVisible(scenery) && GetWindowRect(scenery, &r) && IntersectRect(&hit, &path, &r))
+        return 0;
+    if (parkWindow && IsWindowVisible(parkWindow) && GetWindowRect(parkWindow, &r) &&
+        IntersectRect(&hit, &path, &r))
         return 0;
     for (int i = 0; i < BUDDY_COUNT; i++) {
         Buddy *o = &family[i];
@@ -126,7 +133,7 @@ static void putBuddy(Buddy *pal) {
     if (!pal->window)
         return;
     HMONITOR monitor = buddyScreen(pal);
-    if (!pal->stage || tucked || wide || locked || fullOn(monitor)) {
+    if (!pal->stage || (onStage & (1 << (pal - family))) || tucked || wide || locked || fullOn(monitor)) {
         stopWalk(pal);
         ShowWindow(pal->window, SW_HIDE);
         return;
@@ -223,7 +230,7 @@ static void buddyPulse(void) {
         Buddy *p = &family[i];
         if (!p->stage || !p->window)
             continue;
-        if (hide || fullOn(buddyScreen(p))) {
+        if (hide || (onStage & (1 << i)) || fullOn(buddyScreen(p))) {
             stopWalk(p);
             if (IsWindowVisible(p->window))
                 ShowWindow(p->window, SW_HIDE);
@@ -347,6 +354,7 @@ static void actOn(Buddy *pal, int kind, int value) {
     storeBuddy(pal);
 }
 static void buddyAction(int kind, int value) {
+    endMatch();
     if (kind == 9 && value >= 0 && value < BUDDY_COUNT) {
         chooseBuddy(value);
         return;
@@ -503,6 +511,11 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         HMENU menu = CreatePopupMenu();
         GetCursorPos(&p);
         AppendMenuW(menu, MF_STRING, 2, pal->stage == pal->parts ? L"打招呼" : L"再堆一层");
+        if (pal->parts == pal->stage && (!snow.phase || snow.phase == 3)) {
+            AppendMenuW(menu, MF_STRING, 21, L"打雪仗");
+            AppendMenuW(menu, MF_STRING, 22, L"滚雪球");
+            AppendMenuW(menu, MF_STRING, 23, L"围炉取暖");
+        }
         AppendMenuW(menu, MF_STRING, 3, L"换一身");
         AppendMenuW(menu, MF_STRING, 8, L"放大");
         AppendMenuW(menu, MF_STRING, 9, L"缩小");
@@ -513,7 +526,11 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         int k = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, p.x, p.y, 0, w, NULL);
         DestroyMenu(menu);
         PostMessageW(w, WM_NULL, 0, 0);
-        if (k == 8 || k == 9)
+        if (k >= 21 && k <= 23) {
+            startMatch(k - 20);
+            showPanel(TRUE);
+            post(L"park");
+        } else if (k == 8 || k == 9)
             actOn(pal, 4, k == 8 ? 10 : -10);
         else if (k)
             actOn(pal, k, (pal->look + 1) % 3);
