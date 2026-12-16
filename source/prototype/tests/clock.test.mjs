@@ -56,3 +56,22 @@ test('custom duration, no auto-next, no credit for stopped session', () => {
   assert.equal(a.t.duration, 240000)
   assert.equal(advance(a.t, c, a.day, a.t.until, 'D').t.phase, 'idle')
 })
+
+import { album, reward, unwrap, copies, stamps } from '../src/winter.js'
+test('winter album: six unique rewards, demo excluded, no duplicate opening, repeat sets', () => {
+  let book = album()
+  assert.deepEqual(album({ earned: -1, opened: 3 }), book)
+  assert.equal(reward(book, 'rest', true), book)
+  assert.equal(reward(book, 'done', false), book)
+  assert.equal(unwrap(book), book)
+  for (let i = 0; i < 6; i++) {
+    book = unwrap(reward(book, 'rest', false))
+    assert.equal(copies(book, i), 1)
+    assert.equal(unwrap(book), book)
+  }
+  assert.equal(new Set(stamps).size, 6)
+  book = album(JSON.parse(JSON.stringify(reward(book, 'rest', false))))
+  assert.equal(book.opened, 6)
+  assert.equal(copies(unwrap(book), 0), 2)
+  assert.equal(copies(unwrap(book), 1), 1)
+})

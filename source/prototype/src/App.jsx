@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import {
   Snowflake,
+  TreeEvergreen,
   Play,
   Pause,
   Stop,
@@ -37,6 +38,8 @@ import {
 import { ready, mix, ring } from './audio'
 import { Snow } from './snow'
 import { Write } from './Write'
+import { album, reward } from './winter'
+import { Collection } from './Collection'
 import cap from './buddy0.png'
 import pine from './buddy1.png'
 import dusk from './buddy2.png'
@@ -50,7 +53,14 @@ const send = (msg) => {
 const types = ['细雪', '粉雪', '霰粒', '风雪'],
   zones = [native ? '智能避让' : '桌面留白', '仅底边', '全屏飘雪', '关闭雪景']
 const contrasts = ['轻柔', '清晰', '醒目']
-const titles = { buddy: '堆雪人', snow: '桌面雪景', sound: '环境音', time: '计时设置', info: '关于雪间' }
+const titles = {
+  winter: '冬日收藏',
+  buddy: '堆雪人',
+  snow: '桌面雪景',
+  sound: '环境音',
+  time: '计时设置',
+  info: '关于雪间',
+}
 const tunes = ['落雪', '壁炉', '松林风声']
 const now = () => performance.now()
 function readDay() {
@@ -83,7 +93,12 @@ export function App() {
     [hidden, setHidden] = useState(false),
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
-  const [[parts, stage, look, zoom, pass], setBuddy] = useState([3, 0, 0, 100, 0])
+  const [[parts, stage, look, zoom, pass, slot = 0, used = 0, tucked = 0, scarf = 0, face = 0], setBuddy] =
+    useState([3, 0, 0, 100, 0])
+  const [book, setBook] = useState(() => album(load('sp-winter', {})))
+  const [stamp, setStamp] = useState(-1)
+  const pending = book.earned - book.opened
+  useEffect(() => save('sp-winter', book), [book])
   const sculpt = (action, value = 0) => send(['sculpt', action, value].join(' '))
   const live = useRef(),
     notified = useRef(null),
@@ -132,6 +147,7 @@ export function App() {
     if (next !== t) setT(next)
     if (signal && notified.current !== t.until) {
       notified.current = t.until
+      if (signal === 'rest' && !t.demo) setBook((old) => reward(old, signal, t.demo))
       if (cfg.chime) ring()
       if (signal === 'rest') send(next.long ? 'long' : 'rest')
       else send('done')
@@ -141,6 +157,10 @@ export function App() {
   function key(k) {
     if (typeof k === 'string' && k.startsWith('buddy ')) {
       setBuddy(k.split(' ').slice(1).map(Number))
+      return
+    }
+    if (k === 'winter') {
+      if (!writing) nav('winter')
       return
     }
     if (k === 'sculpt') {
@@ -264,6 +284,9 @@ export function App() {
         {writing ? (
           <Write
             strokes={strokes.current}
+            stamp={stamp}
+            setStamp={setStamp}
+            book={book}
             back={closeWriting}
             clock={rest ? (t.phase === 'holding' ? '时间到，写完再走' : clock) : ''}
           />
@@ -288,6 +311,17 @@ export function App() {
                   <Snowflake weight="bold" size={21} /> 雪间 <span>SnowPause</span>
                 </button>
                 <nav>
+                  {!native && (
+                    <button
+                      className="collectIcon"
+                      aria-label="冬日收藏"
+                      title="冬日收藏"
+                      onClick={() => nav('winter')}
+                    >
+                      <TreeEvergreen weight="fill" />
+                      {!!pending && <i />}
+                    </button>
+                  )}
                   <button
                     title="计时设置"
                     disabled={!free}
@@ -384,13 +418,15 @@ export function App() {
                   <div className="playRow">
                     <button onClick={() => nav('buddy')}>
                       <img src={outfits[look]} alt="" />
-                      堆雪人{stage > 0 && <small>{stage === parts ? '已完成' : stage + '/' + parts}</small>}
+                      堆雪人
                     </button>
-                    {rest ? (
-                      <span>起来走一走，喝口水</span>
-                    ) : (
+                    <button aria-label="冬日收藏" className="winterLink" onClick={() => nav('winter')}>
+                      <TreeEvergreen weight="fill" size={19} />
+                      {pending ? '拆礼物 · ' + pending : rest && t.demo ? '试玩礼物' : '冬日收藏'}
+                    </button>
+                    {!rest && (
                       <button onClick={() => nav('write')} disabled={focus || paused}>
-                        <NotePencil size={19} />
+                        <NotePencil size={18} />
                         雪地写字
                       </button>
                     )}
@@ -435,15 +471,38 @@ export function App() {
                   </button>
                   <h2>{titles[panel]}</h2>
                 </div>
+                {panel === 'winter' && (
+                  <Collection
+                    book={book}
+                    setBook={setBook}
+                    demo={t.demo && rest}
+                    canWrite={free || rest}
+                    write={(i) => {
+                      setStamp(i)
+                      nav('write')
+                    }}
+                  />
+                )}
                 {panel === 'buddy' && native && (
                   <div className="workshop">
-                    <p>
-                      {stage === 0
-                        ? '选好造型，在桌面放一个雪球。'
-                        : stage < parts
-                          ? '拖动桌面雪球滚大它，或点击雪球再加一层。'
-                          : '拖动雪人可移动，点一下打招呼，右键可换装。'}
-                    </p>
+                    <div className="family">
+                      {[0, 1, 2, 3].map((i) => (
+                        <button
+                          key={i}
+                          className="slot"
+                          aria-label={'雪人 ' + (i + 1)}
+                          aria-pressed={slot === i}
+                          title={used & (1 << i) ? '选中雪人' : '在这里堆新雪人'}
+                          onClick={() => sculpt(9, i)}
+                        >
+                          {used & (1 << i) ? '雪人' : '＋'}
+                          {i + 1}
+                        </button>
+                      ))}
+                      <button className="tuck" onClick={() => sculpt(10)}>
+                        {tucked ? '全部显示' : '全部收起'}
+                      </button>
+                    </div>
                     <div className="costumes">
                       {styles.map((label, i) => (
                         <button key={label} aria-pressed={look === i} onClick={() => sculpt(3, i)}>
@@ -451,6 +510,28 @@ export function App() {
                           {label}
                         </button>
                       ))}
+                    </div>
+                    <div className="trim">
+                      <b>围巾</b>
+                      {['随装扮', '莓红', '松绿', '靛蓝'].map((item, i) => (
+                        <button
+                          key={i}
+                          title={item}
+                          aria-label={'围巾' + item}
+                          aria-pressed={scarf === i}
+                          onClick={() => sculpt(11, i)}
+                        >
+                          <i />
+                        </button>
+                      ))}
+                      <b>表情</b>
+                      <button
+                        className="expression"
+                        title="切换表情"
+                        onClick={() => sculpt(12, (face + 1) % 3)}
+                      >
+                        {['微笑', '眯眼', '惊喜'][face]} ↻
+                      </button>
                     </div>
                     <div className="parts">
                       <b>身形</b>
@@ -478,16 +559,18 @@ export function App() {
                       </button>
                     </div>
                     <Toggle checked={!!pass} onChange={() => sculpt(6)}>
-                      雪人也穿透鼠标
+                      这位雪人穿透鼠标
                     </Toggle>
                     <div className="sculptNote">
-                      {!stage
-                        ? '拖动雪球或点击加层，推倒后可重新堆。'
-                        : pass
-                          ? '鼠标穿透中，可在这里继续堆或推倒。'
-                          : stage < parts
-                            ? '已堆 ' + stage + ' / ' + parts + ' 层 · 雪球在计时面板旁'
-                            : '造型和位置会保留到下次打开。'}
+                      {tucked
+                        ? '雪人已收起。点「全部显示」恢复到桌面。'
+                        : !stage
+                          ? '选择空位，放下雪球后拖动滚大或点按加层。'
+                          : pass
+                            ? '鼠标穿透中，可在这里继续堆或推倒。'
+                            : stage < parts
+                              ? '已堆 ' + stage + ' / ' + parts + ' 层 · 雪球在计时面板旁'
+                              : '可拖动或右键换装，选上方空位再堆一位。'}
                     </div>
                     <div className="buddyActions">
                       {stage > 0 && (
@@ -495,8 +578,19 @@ export function App() {
                           推倒
                         </button>
                       )}
-                      <button className="blue" onClick={() => (stage ? sculpt(2) : sculpt(1, parts))}>
-                        {!stage ? '放下第一颗雪球' : stage < parts ? '再堆一层' : '打个招呼'}
+                      <button
+                        className="blue"
+                        onClick={() =>
+                          tucked && stage ? sculpt(10) : stage ? sculpt(2) : sculpt(1, parts)
+                        }
+                      >
+                        {tucked && stage
+                          ? '显示全部雪人'
+                          : !stage
+                            ? '放下第一颗雪球'
+                            : stage < parts
+                              ? '再堆一层'
+                              : '打个招呼'}
                       </button>
                     </div>
                   </div>
@@ -662,7 +756,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.3.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.4.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15

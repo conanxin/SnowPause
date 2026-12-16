@@ -107,15 +107,15 @@ int main(void) {
     s.elapsed = 10;
     s.level = .92f;
     drawSnow(&s, .046f);
-    unsigned n = s.puffNext;
+    unsigned n = s.chunkNext;
     s.edges[0].l += 3;
     s.edges[0].r += 3;
     drawSnow(&s, .046f);
-    assert(s.puffNext == n);
+    assert(s.chunkNext == n);
     s.edges[0].l += 96;
     s.edges[0].r += 96;
     drawSnow(&s, .046f);
-    assert(s.puffNext > n);
+    assert(s.chunkNext > n);
     s.phase = 2;
     s.count = 2;
     s.edges[0] = (Edge){180, 120, 360, 280, 13};
@@ -125,7 +125,49 @@ int main(void) {
     s.puffs[1] = (Puff){220, 170, 0, 0, .65f, 1, 13};
     drawSnow(&s, .02f);
     assert(s.pixels[70 * 360 + 80] != 0 && s.pixels[170 * 360 + 220] == 0);
-    Art art = {s.pixels, 180, 1};
+    // An airborne chunk crosses two ledges in one update. Catch it at the
+    // uppermost visible surface regardless of the window enumeration order.
+    resetDrifts(&s);
+    s.tick = 1;
+    s.level = .46f;
+    s.phase = 1;
+    s.style = 0;
+    s.edges[0] = (Edge){0, 206, 340, 280, 43};
+    s.edges[1] = (Edge){10, 122, 258, 190, 27};
+    Shelf shelves[] = {shelf(&s, s.edges[0], 19), shelf(&s, s.edges[1], 19)};
+    Puff hit = {157, 220, 0, 0, 1, 1, 19, 4};
+    assert(landChunk(&s, &hit, 123, 90, shelves, 2) && hit.life == 0);
+    assert(snowHeight(&s, shelves + 1, 130) > snowHeight(&s, shelves + 1, 45) + 1);
+    for (int i = 0; i < shelves[0].samples; i++)
+        assert(!shelves[0].bank->excess[i]);
+    hit = (Puff){157, 220, 0, 0, 1, 1, 27, 4};
+    assert(landChunk(&s, &hit, 123, 90, shelves, 2));
+    hit = (Puff){157, 142, 0, 0, 1, 1, 19, 4};
+    s.edges[0].t = 55;
+    assert(!landChunk(&s, &hit, 123, 90, shelves, 2)); // occluded
+    s.edges[0].t = 206;
+    s.phase = 2;
+    assert(!landChunk(&s, &hit, 123, 90, shelves, 2));
+    s.phase = 1;
+    s.style = 3;
+    float *a = shelves[0].bank->excess;
+    a[4] = 3;
+    a[5] = 0;
+    windDrift(&s, shelves, .1f);
+    assert(a[4] < 3 && a[5] > 0 && fabsf(a[4] + a[5] - 3) < .001f);
+    // End-to-end gravity, no seeded flake, real time step and a lower shelf.
+    resetDrifts(&s);
+    s.style = 0;
+    s.count = 2;
+    s.mouseValid = 0;
+    for (int i = 0; i < MAX_FLAKES; i++)
+        s.flakes[i].y = -500;
+    s.puffs[MAX_PUFFS / 2] = (Puff){120, 8, 0, 0, 2.75f, 1, 68, 4};
+    for (int i = 0; i < 20; i++)
+        drawSnow(&s, .042f);
+    Shelf lower = shelf(&s, s.edges[1], 19);
+    assert(!s.puffs[MAX_PUFFS / 2].life && lower.bank->excess[(int)sampleIndex(&lower, 120)] > 1);
+    Art art = {s.pixels, 180, 1, 0, 0};
     for (int k = 0; k < 3; k++)
         for (int n = 2; n <= 3; n++) {
             drawSculpt(&art, n, n, k, 0, 0, 0);
@@ -133,6 +175,16 @@ int main(void) {
             assert(!art.px[0]);
             drawSculpt(&art, n, n, k, 0, 0, .8f);
         }
+    drawSculpt(&art, 3, 3, 0, 0, 0, 0);
+    uint32_t baseArt[180 * 180];
+    memcpy(baseArt, art.px, sizeof baseArt);
+    art.scarf = 2;
+    drawSculpt(&art, 3, 3, 0, 0, 0, 0);
+    assert(memcmp(baseArt, art.px, sizeof baseArt));
+    art.scarf = 0;
+    art.face = 2;
+    drawSculpt(&art, 3, 3, 0, 0, 0, 0);
+    assert(memcmp(baseArt, art.px, sizeof baseArt));
     free(s.pixels);
     puts("OK: 4 types, occlusion, overlapping edges, bottom-only, hidden, bounds, contrast, premultiplied "
          "pixels, side masks");

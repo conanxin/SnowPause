@@ -37,7 +37,7 @@ static NOTIFYICONDATAW tray;
 static HDC memDC;
 static HGDIOBJ orig;
 static HBITMAP dib;
-static RECT work, desktop;
+static RECT work, desktop, beforeWriting;
 static BOOL covered, hinted;
 static UINT restartMsg;
 static BOOL hasTray, wide, locked, quitting, loaded, strip;
@@ -372,6 +372,8 @@ static void menu(void) {
         AppendMenuW(m, MF_STRING, 6, L"试玩 15 秒");
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
+    AppendMenuW(m, MF_STRING, 8, tucked ? L"显示全部雪人" : L"收起全部雪人");
+    AppendMenuW(m, MF_STRING, 9, L"冬日收藏…");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
     AppendMenuW(m, MF_STRING, 5, L"退出");
     SetForegroundWindow(panel);
@@ -392,13 +394,19 @@ static void menu(void) {
         showPanel(TRUE);
         post(L"sculpt");
     }
+    if (id == 8)
+        buddyAction(10, 0);
+    if (id == 9) {
+        showPanel(TRUE);
+        post(L"winter");
+    }
     if (id == 5)
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
     int op, val;
     if (swscanf(msg, L"sculpt %d %d", &op, &val) == 2) {
-        if (op >= 1 && op <= 8 && val >= -10 && val <= 10)
+        if (op >= 1 && op <= 12 && val >= -10 && val <= 10)
             buddyAction(op, val);
         return;
     }
@@ -444,8 +452,16 @@ static void command(LPCWSTR msg) {
     else if (!wcscmp(msg, L"wide") || !wcscmp(msg, L"normal")) {
         BOOL next = !wcscmp(msg, L"wide");
         if (wide != next) {
+            if (next)
+                GetWindowRect(panel, &beforeWriting);
             wide = next;
+            if (!wide && MonitorFromRect(&beforeWriting, MONITOR_DEFAULTTONULL)) {
+                SetWindowPos(panel, NULL, beforeWriting.left, beforeWriting.top,
+                             beforeWriting.right - beforeWriting.left,
+                             beforeWriting.bottom - beforeWriting.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
             resizePanel(FALSE);
+            redrawFamily();
         }
     }
 }
@@ -572,7 +588,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             clearLayer();
             schedule();
             resizePanel(TRUE);
-            putBuddy();
+            redrawFamily();
         }
         return 0;
     case WM_SETTINGCHANGE:
@@ -580,7 +596,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             clearLayer();
             schedule();
             resizePanel(FALSE);
-            putBuddy();
+            redrawFamily();
         }
         break;
     case WM_TIMER:
@@ -639,14 +655,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_DESTROY:
         quitting = TRUE;
         KillTimer(w, BUDDY_FRAME);
-        if (pal.window) {
-            if (pal.fallen) {
-                pal.stage = 0;
-                storeBuddy();
-            }
-            DestroyWindow(pal.window);
-        }
-        releaseBuddy();
+        closeFamily();
         WTSUnRegisterSessionNotification(w);
         if (hasTray)
             Shell_NotifyIconW(NIM_DELETE, &tray);

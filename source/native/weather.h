@@ -14,7 +14,7 @@ typedef struct {
 } Edge;
 // Heights are stored in window-local coordinates, never screen coordinates.
 #define DRIFT_SAMPLES 512
-#define MAX_PUFFS 112
+#define MAX_PUFFS 192
 typedef struct {
     unsigned key, seen, measured;
     int x0, y0, lastWidth;
@@ -24,12 +24,13 @@ typedef struct {
     float x, y, dx, dy, life;
     int chunk;
     unsigned origin;
+    float load; // snow carried to the next shelf, logical pixels
 } Puff;
 typedef struct {
     int width, height, count;
     float elapsed, mx, my, mouseSpeed, mouseDX;
     int mouseValid;
-    unsigned tick, puffNext;
+    unsigned tick, puffNext, chunkNext;
     Drift drifts[MAX_EDGES + 1];
     Puff puffs[MAX_PUFFS];
     uint32_t *pixels;
@@ -115,14 +116,15 @@ static Drift *driftFor(Weather *s, unsigned key) {
 }
 static void spray(Weather *s, float x, float y, int n, float strength, unsigned origin) {
     for (int j = 0; j < n; j++) {
-        Puff *p = &s->puffs[s->puffNext++ % MAX_PUFFS];
+        Puff *p = &s->puffs[s->puffNext++ % (MAX_PUFFS / 2)];
         *p = (Puff){x,
                     y,
                     (random01() - .5f) * strength * s->scale,
                     -(14 + random01() * strength * .6f) * s->scale,
                     .26f + .35f * random01(),
                     0,
-                    origin};
+                    origin,
+                    0};
     }
 }
 typedef struct {
@@ -188,19 +190,74 @@ static void shed(Weather *s, Shelf *b, int prior) {
         float removed = h * force * (.14f + .38f * bend + .13f * (dx > 0 ? 1 - f : f));
         p->excess[i] -= removed / s->scale;
         if (removed > 1.1f * s->scale && i % 5 == 0) {
-            Puff *bit = &s->puffs[s->puffNext++ % MAX_PUFFS];
+            Puff *bit = &s->puffs[MAX_PUFFS / 2 + s->chunkNext++ % (MAX_PUFFS / 2)];
             *bit = (Puff){x - dx,
                           e.t - dy - h,
                           dx * .083f + (random01() - .5f) * 28 * s->scale,
                           (random01() * 32 - 11) * s->scale,
-                          .55f + .36f * random01(),
+                          2.75f,
                           1,
-                          e.seed};
+                          e.seed,
+                          removed / s->scale};
         }
     }
 }
+// A gust moves loose grains downwind. Steep banks spill locally instead of
+// flattening the whole ridge. Use the pre-transfer value of each sample.
+static void windDrift(Weather *s, Shelf *b, float dt) {
+    if (s->phase != 1 || s->style != 3 || s->level < .12f)
+        return;
+    float *a = b->bank->excess;
+    float gust = sat(.55f + .45f * sinf(s->elapsed * 1.31f));
+    float fraction = fminf(.18f, dt * (.35f + gust * .72f));
+    for (int i = b->samples - 2; i >= 1; i--) {
+        float amount = fminf(fmaxf(0, a[i]) * fraction, fmaxf(0, b->depth * .34f - a[i + 1]));
+        a[i] -= amount;
+        a[i + 1] += amount;
+    }
+}
+// Sweep the entire downward segment, including high-speed steps. The first
+// exposed ridge below the source takes the load once. A puff can never spawn
+// another chunk on impact and spray has a separate ring buffer.
+static int landChunk(Weather *s, Puff *p, float lastX, float lastY, Shelf *ledges, int count) {
+    if (!p->chunk || s->phase != 1 || p->y <= lastY)
+        return 0;
+    float nearest = 2, impactX = 0, impactY = 0;
+    Shelf *hit = NULL;
+    for (int j = 0; j < count; j++) {
+        Shelf *b = ledges + j;
+        Edge e = b->edge;
+        if (e.seed == p->origin || e.t <= lastY || e.t > p->y + b->depth * 1.32f * s->scale ||
+            e.t > s->height)
+            continue;
+        float u = sat((e.t - lastY) / (p->y - lastY)), x = lastX + (p->x - lastX) * u;
+        for (int n = 0; n < 2; n++) {
+            float y = e.t - snowHeight(s, b, x);
+            u = sat((y - lastY) / (p->y - lastY));
+            x = lastX + (p->x - lastX) * u;
+        }
+        if (x < e.l || x >= e.r || x < 0 || x >= s->width)
+            continue;
+        float y = e.t - snowHeight(s, b, x);
+        if (y > p->y || y < lastY - 1.5f * s->scale || u >= nearest || hiddenAt(s, (int)x, e.t - 1, j) ||
+            hiddenAt(s, (int)x, (int)y - 1, j))
+            continue;
+        nearest = u;
+        impactX = x;
+        impactY = y;
+        hit = b;
+    }
+    if (!hit)
+        return 0;
+    float load = fminf(4.8f, fmaxf(.7f, p->load * .84f));
+    addSnow(hit, impactX, load);
+    p->life = 0;
+    spray(s, impactX, impactY, 4, 48 + load * 6, hit->edge.seed);
+    return 1;
+}
 static void settle(Weather *s, Shelf *b, float dt, int prior) {
     shed(s, b, prior);
+    windDrift(s, b, dt);
     float *a = b->bank->excess;
     Edge e = b->edge;
     for (int i = 1; i < b->samples; i++) {
@@ -392,10 +449,24 @@ static void drawSnow(Weather *s, float dt) {
         Puff *p = s->puffs + i;
         if (p->life <= 0)
             continue;
-        p->dy += dt * 310 * s->scale;
+        float lastX = p->x, lastY = p->y;
+        if (p->chunk) {
+            if (s->phase == 3) {
+                p->life = 0;
+                continue;
+            }
+            p->dx += (s->style == 3 ? 55.f * s->scale : 0.f) * dt;
+        }
+        p->dy += dt * (p->chunk ? 550.f : 310.f) * s->scale;
         p->x += dt * p->dx;
         p->y += dt * p->dy;
         p->life -= dt;
+        if (landChunk(s, p, lastX, lastY, ledges, nledges))
+            continue;
+        if (p->y > s->height + 10 * s->scale) {
+            p->life = 0;
+            continue;
+        }
         // Detached snow lives in front of lower windows, behind its originating surface.
         int mask = s->count;
         for (int j = 0; j < s->count; j++)

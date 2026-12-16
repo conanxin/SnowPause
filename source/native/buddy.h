@@ -1,6 +1,8 @@
-// One user-created snowman. Weather surfaces remain permanently click-through.
+// Each companion owns an independent layered window and local settings. Weather surfaces remain permanently
+// click-through.
 #include "sculpt.h"
 #define BUDDY_FRAME 77
+#define BUDDY_COUNT 4
 typedef struct {
     HWND window;
     HDC dc;
@@ -12,213 +14,319 @@ typedef struct {
     int held, dragged, dx, dy;
     float roll;
     ULONGLONG cheer, fallen;
-    wchar_t path[4096];
+    ULONGLONG nextWave;
 } Buddy;
-static Buddy pal;
+static Buddy family[BUDDY_COUNT];
+static int selected, tucked;
+static wchar_t buddyPath[4096];
+static const wchar_t *slotNames[BUDDY_COUNT] = {L"Snow", L"Snow2", L"Snow3", L"Snow4"};
+
 static void buddyStatus(void) {
-    wchar_t msg[120];
-    swprintf(msg, 120, L"buddy %d %d %d %d %d", pal.parts, pal.stage, pal.look, pal.zoom, pal.pass);
+    Buddy *p = &family[selected];
+    int used = 0;
+    for (int i = 0; i < BUDDY_COUNT; i++)
+        if (family[i].stage)
+            used |= 1 << i;
+    wchar_t msg[160];
+    swprintf(msg, 160, L"buddy %d %d %d %d %d %d %d %d %d %d", p->parts, p->stage, p->look, p->zoom, p->pass,
+             selected, used, tucked, p->art.scarf, p->art.face);
     post(msg);
 }
-static void storeBuddy(void) {
+static void saveSelection(void) {
+    wchar_t state[24];
+    swprintf(state, 24, L"%d %d", selected, tucked);
+    WritePrivateProfileStringW(L"Buddy", L"Selection", state, buddyPath);
+}
+static void storeBuddy(Buddy *p) {
     wchar_t state[180];
-    swprintf(state, 180, L"%d %d %d %d %d %d %d", pal.parts, pal.stage, pal.look, pal.zoom, pal.pass, pal.x,
-             pal.y);
-    if (pal.path[0])
-        WritePrivateProfileStringW(L"Buddy", L"Snow", state, pal.path);
-    buddyStatus();
+    swprintf(state, 180, L"%d %d %d %d %d %d %d %d %d", p->parts, p->stage, p->look, p->zoom, p->pass, p->x,
+             p->y, p->art.scarf, p->art.face);
+    WritePrivateProfileStringW(L"Buddy", slotNames[p - family], state, buddyPath);
+    if (!quitting)
+        buddyStatus();
 }
-static void releaseBuddy(void) {
-    if (pal.old && pal.dc)
-        SelectObject(pal.dc, pal.old);
-    if (pal.bmp)
-        DeleteObject(pal.bmp);
-    if (pal.dc)
-        DeleteDC(pal.dc);
-    pal.dc = NULL;
-    pal.old = NULL;
-    pal.bmp = NULL;
-    pal.art.px = NULL;
+static void releaseBuddy(Buddy *pal) {
+    if (pal->old && pal->dc)
+        SelectObject(pal->dc, pal->old);
+    if (pal->bmp)
+        DeleteObject(pal->bmp);
+    if (pal->dc)
+        DeleteDC(pal->dc);
+    pal->dc = NULL;
+    pal->old = NULL;
+    pal->bmp = NULL;
+    pal->art.px = NULL;
 }
-static void putBuddy(void) {
-    if (!pal.window)
+static void putBuddy(Buddy *pal) {
+    if (!pal->window)
         return;
-    if (!pal.stage || locked || inFullScreen()) {
-        ShowWindow(pal.window, SW_HIDE);
+    if (!pal->stage || tucked || wide || locked || inFullScreen()) {
+        ShowWindow(pal->window, SW_HIDE);
         return;
     }
     RECT area;
     if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0))
         return;
-    int n = MulDiv(180 * pal.zoom, GetDpiForSystem(), 9600);
+    int n = MulDiv(180 * pal->zoom, GetDpiForSystem(), 9600);
     n = max(64, min(n, min(768, min(area.right - area.left, area.bottom - area.top))));
-    if (!pal.dc || n != pal.art.size) {
-        releaseBuddy();
+    if (!pal->dc || n != pal->art.size) {
+        releaseBuddy(pal);
         BITMAPINFO info = {0};
         info.bmiHeader = (BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER), n, -n, 1, 32, BI_RGB};
-        pal.dc = CreateCompatibleDC(NULL);
-        pal.bmp = CreateDIBSection(pal.dc, &info, DIB_RGB_COLORS, (void **)&pal.art.px, NULL, 0);
-        if (!pal.dc || !pal.bmp || !pal.art.px) {
-            releaseBuddy();
+        pal->dc = CreateCompatibleDC(NULL);
+        pal->bmp = CreateDIBSection(pal->dc, &info, DIB_RGB_COLORS, (void **)&pal->art.px, NULL, 0);
+        if (!pal->dc || !pal->bmp || !pal->art.px) {
+            releaseBuddy(pal);
             return;
         }
-        pal.old = SelectObject(pal.dc, pal.bmp);
-        pal.art.size = n;
-        pal.art.scale = n / 180.f;
+        pal->old = SelectObject(pal->dc, pal->bmp);
+        pal->art.size = n;
+        pal->art.scale = n / 180.f;
     }
-    pal.x = max(area.left, min(area.right - n, pal.x));
-    pal.y = max(area.top, min(area.bottom - n, pal.y));
+    pal->x = max(area.left, min(area.right - n, pal->x));
+    pal->y = max(area.top, min(area.bottom - n, pal->y));
     ULONGLONG now = GetTickCount64();
-    float t = pal.cheer ? clamp01((now - pal.cheer) / 650.f) : 0;
-    float fall = pal.fallen ? clamp01((now - pal.fallen) / 740.f) : 0;
-    drawSculpt(&pal.art, pal.parts, pal.stage, pal.look, pal.roll, sinf(t * 3.14159265f), fall);
-    POINT pos = {pal.x, pal.y}, zero = {0};
+    float t = pal->cheer ? clamp01((now - pal->cheer) / 650.f) : 0;
+    float fall = pal->fallen ? clamp01((now - pal->fallen) / 740.f) : 0;
+    drawSculpt(&pal->art, pal->parts, pal->stage, pal->look, pal->roll, sinf(t * 3.14159265f), fall);
+    POINT pos = {pal->x, pal->y}, zero = {0};
     SIZE wh = {n, n};
     BLENDFUNCTION bf = {AC_SRC_OVER, 0, (BYTE)(255 * clamp01((1 - fall) * 3)), AC_SRC_ALPHA};
-    LONG_PTR ex = GetWindowLongPtrW(pal.window, GWL_EXSTYLE);
-    LONG_PTR next = pal.pass || pal.fallen ? (ex | WS_EX_TRANSPARENT) : (ex & ~(LONG_PTR)WS_EX_TRANSPARENT);
+    LONG_PTR ex = GetWindowLongPtrW(pal->window, GWL_EXSTYLE);
+    LONG_PTR next = pal->pass || pal->fallen ? (ex | WS_EX_TRANSPARENT) : (ex & ~(LONG_PTR)WS_EX_TRANSPARENT);
     if (next != ex)
-        SetWindowLongPtrW(pal.window, GWL_EXSTYLE, next);
-    if (UpdateLayeredWindow(pal.window, NULL, &pos, &wh, pal.dc, &zero, 0, &bf, ULW_ALPHA) &&
-        !IsWindowVisible(pal.window))
-        SetWindowPos(pal.window, HWND_TOPMOST, 0, 0, 0, 0,
+        SetWindowLongPtrW(pal->window, GWL_EXSTYLE, next);
+    if (UpdateLayeredWindow(pal->window, NULL, &pos, &wh, pal->dc, &zero, 0, &bf, ULW_ALPHA) &&
+        !IsWindowVisible(pal->window))
+        SetWindowPos(pal->window, HWND_TOPMOST, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
-static void buddyPulse(void) {
-    if (!pal.window || !pal.stage)
-        return;
-    if (locked || inFullScreen()) {
-        if (IsWindowVisible(pal.window))
-            ShowWindow(pal.window, SW_HIDE);
-    } else if (!IsWindowVisible(pal.window))
-        putBuddy();
+static void redrawFamily(void) {
+    for (int i = 0; i < BUDDY_COUNT; i++)
+        putBuddy(&family[i]);
 }
-static void buddyAction(int kind, int value) {
-    if (!pal.window || pal.fallen)
+static void buddyPulse(void) {
+    int hide = locked || wide || tucked || inFullScreen();
+    ULONGLONG now = GetTickCount64();
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *p = &family[i];
+        if (!p->stage || !p->window)
+            continue;
+        if (hide) {
+            if (IsWindowVisible(p->window))
+                ShowWindow(p->window, SW_HIDE);
+        } else {
+            if (!IsWindowVisible(p->window))
+                putBuddy(p);
+            if (!p->nextWave)
+                p->nextWave = now + 45000 + rand() % 55000;
+            if (now >= p->nextWave && !p->held && !p->fallen && !p->cheer && p->stage == p->parts) {
+                p->nextWave = now + 65000 + rand() % 85000;
+                if (!snow.phase || snow.phase == 3) {
+                    p->cheer = now;
+                    SetTimer(panel, BUDDY_FRAME, 32, NULL);
+                }
+            }
+        }
+    }
+}
+static void chooseBuddy(int i) {
+    if (i == selected)
+        return;
+    selected = i;
+    saveSelection();
+    buddyStatus();
+}
+static void actOn(Buddy *pal, int kind, int value) {
+    if (!pal->window || pal->fallen)
         return;
     // 1 starts another base, 2 adds one ball, 3 changes the outfit.
-    if (kind == 1 && (value == 2 || value == 3)) {
+    if (kind == 1 && !pal->stage && (value == 2 || value == 3)) {
         RECT r = {0}, desk = {0};
         GetWindowRect(panel, &r);
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &desk, 0);
-        int w = MulDiv(180 * pal.zoom, GetDpiForSystem(), 9600);
-        pal.x = r.left - w - 12;
-        if (pal.x < desk.left)
-            pal.x = r.right + 10;
-        pal.y = desk.bottom - w;
-        pal.parts = value;
-        pal.stage = 1;
-        pal.roll = 0;
+        int w = MulDiv(180 * pal->zoom, GetDpiForSystem(), 9600);
+        // Score positions on either side of the panel. Empty floor space
+        // wins over an existing figure or an area covered by the panel.
+        int best = INT_MAX;
+        for (int row = 0; row < 2; row++)
+            for (int i = 0; i < BUDDY_COUNT + 1; i++)
+                for (int side = 0; side < 2; side++) {
+                    int x = side ? r.right + 12 + i * w : r.left - 12 - (i + 1) * w;
+                    x = max(desk.left, min(desk.right - w, x));
+                    int y = max(desk.top, desk.bottom - w - row * w);
+                    RECT spot = {x, y, x + w, y + w}, shared;
+                    int score = 0;
+                    if (IntersectRect(&shared, &spot, &r))
+                        score = w * w;
+                    for (int k = 0; k < BUDDY_COUNT; k++) {
+                        Buddy *other = &family[k];
+                        if (!other->stage || other == pal)
+                            continue;
+                        int n = other->art.size ? other->art.size : w;
+                        RECT box = {other->x, other->y, other->x + n, other->y + n};
+                        if (IntersectRect(&shared, &spot, &box))
+                            score += (shared.right - shared.left) * (shared.bottom - shared.top);
+                    }
+                    if (score < best) {
+                        best = score;
+                        pal->x = x;
+                        pal->y = y;
+                    }
+                }
+        if (tucked) {
+            tucked = 0;
+            saveSelection();
+            redrawFamily();
+        }
+        pal->parts = value;
+        pal->stage = 1;
+        pal->roll = 0;
 
-    } else if (kind == 2 && pal.stage) {
-        if (pal.stage < pal.parts)
-            pal.stage++;
-        pal.roll = 0;
-        pal.cheer = GetTickCount64();
+    } else if (kind == 2 && pal->stage) {
+        if (pal->stage < pal->parts)
+            pal->stage++;
+        pal->roll = 0;
+        pal->cheer = GetTickCount64();
         SetTimer(panel, BUDDY_FRAME, 32, NULL);
     } else if (kind == 3 && value >= 0 && value <= 2)
-        pal.look = value;
+        pal->look = value;
     else if (kind == 4) {
-        int old = pal.zoom;
-        pal.zoom = max(60, min(170, pal.zoom + value));
-        int d = MulDiv(180 * (pal.zoom - old), GetDpiForSystem(), 9600);
-        pal.x -= d / 2;
-        pal.y -= d;
-    } else if (kind == 5 && pal.stage) {
-        pal.fallen = GetTickCount64();
-        pal.cheer = 0;
+        int old = pal->zoom;
+        pal->zoom = max(60, min(170, pal->zoom + value));
+        int d = MulDiv(180 * (pal->zoom - old), GetDpiForSystem(), 9600);
+        pal->x -= d / 2;
+        pal->y -= d;
+    } else if (kind == 5 && pal->stage) {
+        pal->fallen = GetTickCount64();
+        pal->cheer = 0;
         SetTimer(panel, BUDDY_FRAME, 32, NULL);
-    } else if (kind == 6)
-        pal.pass = !pal.pass;
-    else if (kind == 8 && pal.stage == 0 && (value == 2 || value == 3))
-        pal.parts = value;
+    } else if (kind == 11 && value >= 0 && value <= 3)
+        pal->art.scarf = value;
+    else if (kind == 12 && value >= 0 && value <= 2)
+        pal->art.face = value;
+    else if (kind == 6)
+        pal->pass = !pal->pass;
+    else if (kind == 8 && pal->stage == 0 && (value == 2 || value == 3))
+        pal->parts = value;
     else if (kind == 7) {
-        pal.stage = 0;
-        pal.roll = 0;
+        pal->stage = 0;
+        pal->roll = 0;
     } else
         return;
-    putBuddy();
-    storeBuddy();
+    putBuddy(pal);
+    storeBuddy(pal);
+}
+static void buddyAction(int kind, int value) {
+    if (kind == 9 && value >= 0 && value < BUDDY_COUNT) {
+        chooseBuddy(value);
+        return;
+    }
+    if (kind == 10) {
+        tucked = !tucked;
+        saveSelection();
+        redrawFamily();
+        buddyStatus();
+        return;
+    }
+    actOn(&family[selected], kind, value);
 }
 static void buddyFrame(void) {
     ULONGLONG now = GetTickCount64();
-    if (pal.fallen && now - pal.fallen >= 740) {
-        pal.fallen = 0;
-        pal.stage = 0;
-        pal.roll = 0;
-        pal.pass = 0;
-        storeBuddy();
+    int running = 0;
+    for (int k = 0; k < BUDDY_COUNT; k++) {
+        Buddy *pal = &family[k];
+        if (!pal->fallen && !pal->cheer)
+            continue;
+        if (pal->fallen && now - pal->fallen >= 740) {
+            pal->fallen = 0;
+            pal->stage = 0;
+            pal->roll = 0;
+            pal->pass = 0;
+            storeBuddy(pal);
+        }
+        if (pal->cheer && now - pal->cheer >= 650)
+            pal->cheer = 0;
+        if (pal->cheer || pal->fallen)
+            running = 1;
+        putBuddy(pal);
     }
-    if (pal.cheer && now - pal.cheer >= 650)
-        pal.cheer = 0;
-    if (!pal.cheer && !pal.fallen)
+    if (!running)
         KillTimer(panel, BUDDY_FRAME);
-    putBuddy();
 }
 static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
+    if (m == WM_NCCREATE)
+        SetWindowLongPtrW(w, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW *)b)->lpCreateParams);
+    Buddy *pal = (Buddy *)GetWindowLongPtrW(w, GWLP_USERDATA);
+    if (!pal)
+        return DefWindowProcW(w, m, a, b);
+    if (m == WM_LBUTTONDOWN || m == WM_RBUTTONUP || m == WM_MOUSEWHEEL)
+        chooseBuddy((int)(pal - family));
     POINT p;
     switch (m) {
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
     case WM_NCHITTEST: {
-        if (pal.pass || pal.fallen || !pal.art.px)
+        if (pal->pass || pal->fallen || !pal->art.px)
             return HTTRANSPARENT;
         POINT t = {(short)LOWORD(b), (short)HIWORD(b)};
         ScreenToClient(w, &t);
-        if (t.x < 0 || t.y < 0 || t.x >= pal.art.size || t.y >= pal.art.size)
+        if (t.x < 0 || t.y < 0 || t.x >= pal->art.size || t.y >= pal->art.size)
             return HTTRANSPARENT;
-        return (pal.art.px[t.y * pal.art.size + t.x] >> 24) > 55 ? HTCLIENT : HTTRANSPARENT;
+        return (pal->art.px[t.y * pal->art.size + t.x] >> 24) > 55 ? HTCLIENT : HTTRANSPARENT;
     }
     case WM_LBUTTONDOWN:
-        GetCursorPos(&pal.anchor);
-        pal.held = 1;
-        pal.dragged = 0;
-        pal.dx = pal.anchor.x - pal.x;
-        pal.dy = pal.anchor.y - pal.y;
+        GetCursorPos(&pal->anchor);
+        pal->held = 1;
+        pal->dragged = 0;
+        pal->dx = pal->anchor.x - pal->x;
+        pal->dy = pal->anchor.y - pal->y;
         SetCapture(w);
         return 0;
     case WM_MOUSEMOVE:
-        if (pal.held && (a & MK_LBUTTON)) {
+        if (pal->held && (a & MK_LBUTTON)) {
             GetCursorPos(&p);
-            float d = hypotf(p.x - pal.anchor.x, p.y - pal.anchor.y);
-            if (!pal.dragged && d < 3)
+            float d = hypotf(p.x - pal->anchor.x, p.y - pal->anchor.y);
+            if (!pal->dragged && d < 3)
                 return 0;
-            pal.dragged = 1;
-            pal.x = p.x - pal.dx;
-            pal.y = p.y - pal.dy;
-            pal.anchor = p;
-            if (pal.stage < pal.parts) {
-                pal.roll += d / (108.f * pal.art.scale);
-                if (pal.roll >= 1) {
-                    pal.roll -= 1;
-                    pal.stage++;
+            pal->dragged = 1;
+            pal->x = p.x - pal->dx;
+            pal->y = p.y - pal->dy;
+            pal->anchor = p;
+            if (pal->stage < pal->parts) {
+                pal->roll += d / (108.f * pal->art.scale);
+                if (pal->roll >= 1) {
+                    pal->roll -= 1;
+                    pal->stage++;
                     buddyStatus();
                 }
             }
-            putBuddy();
+            putBuddy(pal);
         }
         return 0;
     case WM_LBUTTONUP:
-        if (pal.held) {
-            int moved = pal.dragged;
-            pal.held = 0;
+        if (pal->held) {
+            int moved = pal->dragged;
+            pal->held = 0;
             ReleaseCapture();
             if (moved)
-                storeBuddy();
+                storeBuddy(pal);
             else
-                buddyAction(2, 0);
+                actOn(pal, 2, 0);
         }
         return 0;
     case WM_CAPTURECHANGED:
-        pal.held = 0;
+        if (pal->held && pal->dragged)
+            storeBuddy(pal);
+        pal->held = 0;
         return 0;
     case WM_MOUSEWHEEL:
-        buddyAction(4, (short)HIWORD(a) > 0 ? 10 : -10);
+        actOn(pal, 4, (short)HIWORD(a) > 0 ? 10 : -10);
         return 0;
     case WM_RBUTTONUP: {
         HMENU menu = CreatePopupMenu();
         GetCursorPos(&p);
-        AppendMenuW(menu, MF_STRING, 2, pal.stage == pal.parts ? L"打招呼" : L"再堆一层");
+        AppendMenuW(menu, MF_STRING, 2, pal->stage == pal->parts ? L"打招呼" : L"再堆一层");
         AppendMenuW(menu, MF_STRING, 3, L"换一身");
         AppendMenuW(menu, MF_STRING, 8, L"放大");
         AppendMenuW(menu, MF_STRING, 9, L"缩小");
@@ -230,13 +338,13 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         DestroyMenu(menu);
         PostMessageW(w, WM_NULL, 0, 0);
         if (k == 8 || k == 9)
-            buddyAction(4, k == 8 ? 10 : -10);
+            actOn(pal, 4, k == 8 ? 10 : -10);
         else if (k)
-            buddyAction(k, (pal.look + 1) % 3);
+            actOn(pal, k, (pal->look + 1) % 3);
         return 0;
     }
     case WM_CLOSE:
-        buddyAction(7, 0);
+        actOn(pal, 7, 0);
         return 0;
     }
     return DefWindowProcW(w, m, a, b);
@@ -248,24 +356,49 @@ static void initBuddy(const wchar_t *folder) {
     wc.lpszClassName = L"SnowPause.Buddy.01";
     wc.hCursor = LoadCursorW(NULL, IDC_HAND);
     RegisterClassW(&wc);
-    pal.window =
-        CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, wc.lpszClassName,
-                        L"雪间 · 雪人", WS_POPUP, 0, 0, 1, 1, NULL, NULL, instance, NULL);
-    pal.zoom = 100;
-    pal.parts = 3;
-    swprintf(pal.path, 4096, L"%ls\\Snowman.ini", folder);
+    swprintf(buddyPath, 4096, L"%ls\\Snowman.ini", folder);
     wchar_t state[180] = {0};
-    GetPrivateProfileStringW(L"Buddy", L"Snow", L"", state, 180, pal.path);
-    int n, b, k, z, pass, x, y;
-    if (swscanf(state, L"%d %d %d %d %d %d %d", &n, &b, &k, &z, &pass, &x, &y) == 7 && n >= 2 && n <= 3 &&
-        b >= 0 && b <= n && k >= 0 && k <= 2 && z >= 60 && z <= 170) {
-        pal.parts = n;
-        pal.stage = b;
-        pal.look = k;
-        pal.zoom = z;
-        pal.pass = !!pass;
-        pal.x = x;
-        pal.y = y;
-        putBuddy();
+    GetPrivateProfileStringW(L"Buddy", L"Selection", L"0 0", state, 180, buddyPath);
+    if (swscanf(state, L"%d %d", &selected, &tucked) != 2 || selected < 0 || selected >= BUDDY_COUNT)
+        selected = tucked = 0;
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *pal = &family[i];
+        pal->window = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+                                      wc.lpszClassName, L"雪间 · 雪人", WS_POPUP, 0, 0, 1, 1, NULL, NULL,
+                                      instance, pal);
+        pal->zoom = 100;
+        pal->parts = 3;
+        pal->look = i % 3;
+        GetPrivateProfileStringW(L"Buddy", slotNames[i], L"", state, 180, buddyPath);
+        int n, b, k, z, pass, x, y, scarf = 0, face = 0;
+        // The original seven-value record remains a valid first slot.
+        if (swscanf(state, L"%d %d %d %d %d %d %d %d %d", &n, &b, &k, &z, &pass, &x, &y, &scarf, &face) >=
+                7 &&
+            n >= 2 && n <= 3 && b >= 0 && b <= n && k >= 0 && k <= 2 && z >= 60 && z <= 170) {
+            pal->parts = n;
+            pal->stage = b;
+            pal->look = k;
+            pal->zoom = z;
+            pal->pass = !!pass;
+            pal->x = x;
+            pal->y = y;
+            pal->art.scarf = scarf >= 0 && scarf <= 3 ? scarf : 0;
+            pal->art.face = face >= 0 && face <= 2 ? face : 0;
+            putBuddy(pal);
+        }
+    }
+}
+static void closeFamily(void) {
+    for (int i = 0; i < BUDDY_COUNT; i++) {
+        Buddy *pal = &family[i];
+        if (pal->fallen) {
+            pal->stage = 0;
+            pal->pass = 0;
+            storeBuddy(pal);
+        } else if (pal->held)
+            storeBuddy(pal);
+        if (pal->window)
+            DestroyWindow(pal->window);
+        releaseBuddy(pal);
     }
 }

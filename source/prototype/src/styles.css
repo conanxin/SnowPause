@@ -870,3 +870,239 @@ aside button {
   background: #f9e9eb;
   color: #9d343c;
 }
+
+.collectIcon {
+  position: relative;
+}
+.collectIcon i {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  background: #ffb54d;
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+  box-shadow: 0 0 0 1.5px #10345b;
+}
+.native .playRow {
+  gap: 6px;
+}
+.native .playRow button {
+  font-size: 13px;
+  gap: 3px;
+  white-space: nowrap;
+}
+.native .playRow img {
+  width: 29px;
+  height: 31px;
+}
+.native .playRow .winterLink {
+  background: #e3f3ef;
+  color: #226757;
+}
+.native .playRow .winterLink:hover {
+  background: #d2ede6;
+}
+.family,
+.trim,
+.albumFoot,
+.parcel,
+.albumTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.family {
+  margin: 11px 0;
+  gap: 6px;
+}
+.family button {
+  font-size: 12px;
+  height: 31px;
+}
+.family .slot {
+  background: #e8f0fb;
+  color: #4a6181;
+  flex: 1;
+}
+.family .slot[aria-pressed='true'] {
+  background: #2c5cc0;
+  color: white;
+}
+.family .tuck {
+  color: var(--blue);
+  padding: 0 5px;
+}
+.workshop .costumes img {
+  height: 82px;
+}
+.workshop .costumes button {
+  padding: 2px 0 6px;
+  font-size: 12px;
+}
+.workshop .parts,
+.workshop .step,
+.workshop .toggle,
+.workshop .trim {
+  height: 49px;
+  min-height: 49px;
+  margin: 0;
+  font-size: 14px;
+  border-bottom: 1px solid #dce6f3;
+}
+.trim b:nth-of-type(2) {
+  margin-left: auto;
+}
+.trim b {
+  margin-right: 10px;
+}
+.trim button:not(.expression) {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  margin: 1px;
+}
+.trim button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px #375da5;
+}
+.trim i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: conic-gradient(#cc4940 33%, #14756f 33% 66%, #4657a0 66%);
+}
+.trim button:nth-of-type(2) i {
+  background: #cc4940;
+}
+.trim button:nth-of-type(3) i {
+  background: #14756f;
+}
+.trim button:nth-of-type(4) i {
+  background: #4657a0;
+}
+.expression {
+  padding: 6px 12px;
+  background: #eaf2fd;
+  color: #204988;
+  font-size: 13px;
+}
+.workshop .sculptNote {
+  margin: 8px 0;
+}
+.collection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 13px;
+}
+.scene {
+  position: relative;
+}
+.grove {
+  display: block;
+  width: 100%;
+  border-radius: 15px;
+}
+.scene > span {
+  position: absolute;
+  top: 13px;
+  left: 15px;
+  color: #e6f1ff;
+  letter-spacing: 0.5px;
+  font-size: 12px;
+}
+.parcel {
+  min-height: 46px;
+  font-size: 14px;
+  color: #294674;
+}
+.parcel .blue,
+.albumFoot button {
+  font-size: 13px;
+  min-height: 35px;
+  height: 35px;
+  padding: 0 13px;
+  gap: 5px;
+  flex: none;
+}
+.albumTitle {
+  border-top: 1px solid #dce6f3;
+  padding-top: 12px;
+  font-size: 14px;
+}
+.albumTitle span,
+.albumFoot span {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.stamps {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.stamps button {
+  width: 100%;
+  height: 67px;
+  background: #eaf1fb;
+  position: relative;
+  color: #60779b;
+  border: 1px dashed #b4c9de;
+  border-radius: 7px;
+}
+.stamps img {
+  width: 91%;
+  filter: drop-shadow(0px 2px 2px #1f417834);
+}
+.stamps button[aria-pressed='true'] {
+  border: 1px solid var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  background: #d6e9ff;
+}
+.stamps small {
+  position: absolute;
+  right: -2px;
+  bottom: -5px;
+  font-size: 10px;
+  background: #234775;
+  color: white;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+.albumFoot {
+  min-height: 39px;
+}
+.albumFoot button {
+  background: #e1efff;
+  color: var(--blue);
+}
+.write-top.hasStamps {
+  justify-content: start;
+}
+.write-top.hasStamps span {
+  margin-left: auto;
+}
+.write-top select {
+  font: inherit;
+  font-size: 13px;
+  color: #244673;
+  border: 1px solid #bdd1e8;
+  border-radius: 7px;
+  padding: 5px 9px;
+  background: #f4faff;
+}
+.paper .imprint {
+  position: absolute;
+  top: 3.45%;
+  left: 2.9%;
+  width: 11.66%;
+  aspect-ratio: auto;
+  transform: rotate(-6deg);
+  filter: drop-shadow(0 2px 5px #00122d66);
+}
+@media (max-width: 590px) {
+  .hasStamps strong {
+    display: none;
+  }
+}

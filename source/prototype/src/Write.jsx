@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState, useEffect } from 'react'
 import { ArrowLeft, ArrowCounterClockwise, Broom, DownloadSimple, PenNib } from '@phosphor-icons/react'
+import { stamps, designs, copies } from './winter'
 import winter from './winter.jpg'
 
 // A local height field unites overlapping grooves. Only the brush neighbourhood is shaded.
@@ -70,7 +71,7 @@ function surface(cv) {
   }
   return { line, replay }
 }
-export function Write({ strokes, back, clock }) {
+export function Write({ strokes, back, clock, stamp, setStamp, book }) {
   const cv = useRef(),
     engine = useRef(),
     active = useRef(null),
@@ -86,9 +87,12 @@ export function Write({ strokes, back, clock }) {
     [card],
   )
   useLayoutEffect(() => {
+    // Preview replaces the canvas. Bind a fresh height field on every return.
+    if (card) return
+    active.current = null
     engine.current = surface(cv.current)
     engine.current.replay(strokes)
-  }, [])
+  }, [card, strokes])
   function point(e) {
     const box = cv.current.getBoundingClientRect()
     return [((e.clientX - box.left) * W) / box.width, ((e.clientY - box.top) * H) / box.height]
@@ -136,6 +140,19 @@ export function Write({ strokes, back, clock }) {
       ink.lineTo(0, 610)
       ink.fill()
       ink.drawImage(cv.current, 0, 510)
+      if (stamp >= 0 && copies(book, stamp)) {
+        const printed = new Image()
+        printed.src = stamps[stamp]
+        await printed.decode()
+        ink.save()
+        ink.translate(126, 134)
+        ink.rotate(-0.105)
+        ink.shadowBlur = 12
+        ink.shadowOffsetY = 4
+        ink.shadowColor = '#00122d66'
+        ink.drawImage(printed, -84, -92, 168, 184)
+        ink.restore()
+      }
       const blob = await new Promise((resolve) => out.toBlob(resolve, 'image/png'))
       if (!blob) throw Error('Unable to encode')
       setCard(URL.createObjectURL(blob))
@@ -174,16 +191,32 @@ export function Write({ strokes, back, clock }) {
     )
   return (
     <div className="writeview">
-      <div className="write-top">
+      <div className={'write-top' + (book.opened ? ' hasStamps' : '')}>
         <button className="back" onClick={back}>
           <ArrowLeft />
           返回
         </button>
         <strong>雪地写字</strong>
+        {book.opened > 0 && (
+          <select aria-label="贺卡邮票" value={stamp} onChange={(e) => setStamp(Number(e.target.value))}>
+            <option value={-1}>不贴邮票</option>
+            {designs.map(
+              (label, i) =>
+                copies(book, i) > 0 && (
+                  <option key={i} value={i}>
+                    {label}
+                  </option>
+                ),
+            )}
+          </select>
+        )}
         <span>{clock || '自由书写'}</span>
       </div>
       <div className="paper">
         <img src={winter} draggable="false" alt="雪夜木屋" />
+        {stamp >= 0 && copies(book, stamp) > 0 && (
+          <img className="imprint" alt={designs[stamp]} src={stamps[stamp]} />
+        )}
         <canvas
           ref={cv}
           width={W}

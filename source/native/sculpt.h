@@ -9,6 +9,7 @@ typedef struct {
     uint32_t *px;
     int size;
     float scale;
+    int scarf, face; // 0 follows outfit, otherwise 1..3; 0 smile, 1 sleepy, 2 surprised
 } Art;
 static float clamp01(float n) { return fminf(1.f, fmaxf(0.f, n)); }
 static uint32_t mixRGB(uint32_t a, uint32_t b, float t) {
@@ -112,17 +113,27 @@ static void drawSculpt(Art *c, int stages, int built, int look, float roll, floa
         snowOrb(c, hX, hY, r, r * .94f);
         for (int i = -1; i <= 1; i += 2) {
             oval(c, hX + i * r * .63f, hY + 6, 4.7f, 2.65f, 0xffac9a, 0xf08e8e, .68f);
-            oval(c, hX + i * 8, hY, 2.05f, joy > .65f ? .68f : 2.75f, 0x2b354d, 0x101d36, 1);
-            if (joy <= .65f)
+            if (joy > .65f || c->face == 1) {
+                float a = hX + i * 8;
+                stroke(c, a - 2.4f, hY - .6f, a, hY + 1, 1, 0x202943);
+                stroke(c, a, hY + 1, a + 2.4f, hY - .6f, 1, 0x202943);
+            } else {
+                oval(c, hX + i * 8, hY, 2.05f, c->face == 2 ? 3.3f : 2.75f, 0x2b354d, 0x101d36, 1);
                 oval(c, hX + i * 8 - .6f, hY - 1, .63f, .8f, 0xffffff, 0xffffff, 1);
+            }
         }
-        for (int i = -2; i <= 2; i++)
-            oval(c, hX + i * 2.6f, hY + 11 - .47f * i * i, .95f, 1, 0x432f37, 0x241c22, 1);
+        if (c->face == 2 && joy < .4f)
+            oval(c, hX, hY + 10, 2.3f, 2.65f, 0x613536, 0x241c22, 1);
+        else
+            for (int i = -2; i <= 2; i++)
+                oval(c, hX + i * 2.6f, hY + 11 - .47f * i * i, .95f, 1, 0x432f37, 0x241c22, 1);
         for (int i = 0; i < 9; i++)
             oval(c, hX - 1 - i * 1.14f, hY + 4 + i * .16f, 3.35f - i * .31f, 3.35f - i * .31f, 0xffae49,
                  0xd35228, 1);
         if (fall < .56f) {
             float neck = hY + r * .82f;
+            int color = c->scarf ? c->scarf - 1 : look;
+            unsigned scarf = red[color], shadow = deep[color], trim = light[color];
             stroke(c, hX + 13, neck + 2, hX + 20 + 5 * joy, neck + 24, 5.9f, shadow);
             stroke(c, hX + 12, neck + 2, hX + 19 + 5 * joy, neck + 23, 5, scarf);
             stroke(c, hX + 13 + 5 * joy, neck + 20, hX + 23 + 5 * joy, neck + 17, 1.65f, trim);
