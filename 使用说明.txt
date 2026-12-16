@@ -1,0 +1,14 @@
+雪间 SnowPause 0.2.0　·　Windows x64
+
+1. 解压到一个单独的文件夹，保留 SnowPause.exe、SnowPause.html 与 WebView2Loader.dll 在同一目录。
+2. 双击 SnowPause.exe。主屏右下角会出现计时面板。首次体验建议点“试玩 15 秒”，试玩不计入统计。
+3. 如果经常阅读白底网页，打开“桌面雪景”，将雪花对比度设为“清晰”或“醒目”。四张小图分别在白色和深蓝色背景上展示效果。
+4. “智能避让”在普通窗口上沿积雪，主工作窗口最大化时改到屏幕两侧和底部飘雪，给正文留出空白。“仅底边”可减少视觉干扰。“全屏飘雪”会落在工作窗口上方。鼠标可以穿透雪层。前台窗口占满整个主屏时，雪景会隐藏。
+5. 拖动木屋插画可移动面板。减号收进托盘，左键单击雪花图标恢复面板，右键可操作计时、试玩、临时隐藏雪景或退出。找不到托盘图标时可展开任务栏向上箭头，或再次打开 SnowPause.exe。
+6. 默认专注 25 分钟，短休 5 分钟，每四轮长休 15 分钟。另有 50 分钟和自定义时长。雪在休息时逐渐融化。可在休息或空闲时进入“雪地写字”，生成贺卡并保存 PNG。
+7. 点关闭按钮、按 Alt+F4 或托盘退出都会结束当前计时。程序只在本机保存设置和当日统计，位置在 %LOCALAPPDATA%\\SnowPause。默认不设置开机自启。
+8. 程序使用 Microsoft Edge WebView2 Runtime。缺少运行时请前往 https://developer.microsoft.com/microsoft-edge/webview2/ 。直接在浏览器打开 SnowPause.html 只能在本页预览。
+9. 本版聚焦主显示器，建议 Windows 10 22H2 或 Windows 11 x64。高 DPI、多屏及独占全屏游戏仍需更多设备验证。升级时请先结束本轮、保存未导出的手写内容并退出旧版。
+
+项目与反馈 https://github.com/conanxin/SnowPause
+灵感来自 Esther 不二的 Snow Focus　https://github.com/esthersjw/snow-focus

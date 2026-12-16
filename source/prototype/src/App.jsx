@@ -1,0 +1,603 @@
+import React, { useEffect, useState, useRef } from 'react'
+import {
+  Snowflake,
+  Play,
+  Pause,
+  Stop,
+  Minus,
+  Plus,
+  X,
+  GearSix,
+  CaretRight,
+  Timer,
+  ArrowLeft,
+  Check,
+  Wind,
+  CloudSnow,
+  Waveform,
+  Fire,
+  NotePencil,
+  FastForward,
+  Coffee,
+} from '@phosphor-icons/react'
+import {
+  defaults,
+  advance,
+  emptyDay,
+  load,
+  save,
+  start,
+  freeze,
+  plan,
+  idle,
+  format,
+  progress,
+  today,
+} from './clock'
+import { ready, mix, ring } from './audio'
+import { Snow } from './snow'
+import { Write } from './Write'
+const host = window.chrome?.webview,
+  native = !!host && location.protocol === 'file:'
+const send = (msg) => {
+  if (native) host.postMessage(msg)
+}
+const types = ['细雪', '粉雪', '霰粒', '风雪'],
+  zones = [native ? '智能避让' : '桌面留白', '仅底边', '全屏飘雪', '关闭雪景']
+const contrasts = ['轻柔', '清晰', '醒目']
+const titles = { snow: '桌面雪景', sound: '环境音', time: '计时设置', info: '关于雪间' }
+const tunes = ['落雪', '壁炉', '松林风声']
+const now = () => performance.now()
+function readDay() {
+  const d = load('sp-day', emptyDay())
+  return d.date === today() ? d : emptyDay()
+}
+function Toggle({ checked, onChange, children }) {
+  return (
+    <button role="switch" className="toggle" aria-checked={checked} onClick={() => onChange(!checked)}>
+      <span>{children}</span>
+      <i />
+    </button>
+  )
+}
+function Next({ icon: Icon, title, value, go, disabled }) {
+  return (
+    <button className="row" disabled={disabled} onClick={go}>
+      <Icon size={21} />
+      <b>{title}</b>
+      <span>{value}</span>
+      <CaretRight size={15} weight="bold" />
+    </button>
+  )
+}
+export function App() {
+  const [cfg, setCfg] = useState(() => load('sp-cfg', defaults)),
+    [day, setDay] = useState(readDay),
+    [t, setT] = useState(idle),
+    [panel, setPanel] = useState(''),
+    [hidden, setHidden] = useState(false),
+    [draft, setDraft] = useState([35, 7, 20]),
+    [silent, setSilent] = useState(false)
+  const live = useRef(),
+    notified = useRef(null),
+    strokes = useRef([]),
+    rest = ['rest', 'holding'].includes(t.phase),
+    focus = t.phase === 'focus',
+    paused = t.phase === 'pause',
+    free = t.phase === 'idle',
+    writing = panel === 'write'
+  const [mins, short, big] = plan(cfg),
+    clock = format(free ? mins * 60000 : t.left),
+    snowLevel = progress(t)
+  const change = (patch) => setCfg((old) => ({ ...old, ...patch }))
+  const nav = (name) => {
+    if (name === 'time') setDraft([...cfg.custom])
+    setPanel(name)
+  }
+  const open = () => {
+    setHidden(false)
+    send('show')
+  }
+  const hide = () => (native ? send('hide') : setHidden(true))
+  const prime = () => {
+    ready()
+  }
+  function begin(demo = false) {
+    prime()
+    nav('')
+    setT(start(cfg, now(), demo))
+  }
+  function finish() {
+    nav('')
+    setT(idle())
+  }
+  function toggle() {
+    if (free) begin()
+    else if (rest) finish()
+    else {
+      prime()
+      setT(freeze(t, now()))
+    }
+  }
+  function pulse() {
+    const { t: next, day: d, signal } = advance(t, cfg, day, now(), today(), writing)
+    if (d !== day) setDay(d)
+    if (next !== t) setT(next)
+    if (signal && notified.current !== t.until) {
+      notified.current = t.until
+      if (cfg.chime) ring()
+      if (signal === 'rest') send(next.long ? 'long' : 'rest')
+      else send('done')
+      if (!writing) nav('')
+    }
+  }
+  function key(k) {
+    if (k === 'escape') {
+      if (writing) closeWriting()
+      else if (panel) nav('')
+      else hide()
+    }
+    if (k === 'toggle' && writing) {
+      open()
+      return
+    }
+    if (k === 'toggle') toggle()
+    if (k === 'stop') finish()
+    if (k === 'demo' && free) {
+      if (writing) open()
+      else begin(true)
+    }
+    if (k === 'hideSnow') {
+      if (cfg.zone === 3) {
+        change({ zone: 0 })
+        setSilent(false)
+      } else setSilent((v) => !v)
+    }
+    if (k === 'suspend' && focus) setT(freeze(t, now()))
+    if (k === 'pulse') pulse()
+  }
+  live.current = { key, pulse }
+  useEffect(() => {
+    const id = setInterval(() => live.current.pulse(), 350)
+    const cb = (e) => live.current.key(e.data)
+    const keys = (e) => {
+      if (e.key === 'Escape') live.current.key('escape')
+    }
+    window.addEventListener('keydown', keys)
+    if (native) {
+      host.addEventListener('message', cb)
+      send('ready')
+    }
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('keydown', keys)
+      if (native) host.removeEventListener('message', cb)
+    }
+  }, [])
+  useEffect(() => {
+    save('sp-cfg', cfg)
+  }, [cfg])
+  useEffect(() => {
+    save('sp-day', day)
+  }, [day])
+  useEffect(() => {
+    mix(cfg.melody, focus || panel === 'sound')
+  }, [cfg.melody, focus, panel])
+  useEffect(() => {
+    if (native) send(writing ? 'wide' : 'normal')
+  }, [writing])
+  useEffect(() => {
+    const phase = { idle: 0, focus: 1, pause: 2, rest: 3, holding: 4 }[t.phase]
+    send(
+      [
+        'state',
+        phase,
+        Math.round(snowLevel * 10000),
+        cfg.style,
+        silent ? 3 : cfg.zone,
+        Math.ceil(t.left / 1000),
+        cfg.contrast,
+      ].join(' '),
+    )
+    document.title = free
+      ? '雪间 · SnowPause'
+      : clock + ' · ' + (rest ? '休息' : paused ? '已暂停' : '专注') + ' · 雪间'
+  }, [t.phase, clock, cfg.style, cfg.zone, cfg.contrast, silent])
+  const aud = cfg.melody
+    .map((x, i) => (x ? tunes[i] : ''))
+    .filter(Boolean)
+    .join(' · ')
+  const current = free
+    ? '准备专注'
+    : focus
+      ? '专注中'
+      : paused
+        ? '已暂停'
+        : t.phase === 'holding'
+          ? '休息结束'
+          : t.long
+            ? '长休息'
+            : '休息中'
+  const action = free ? '开始专注' : focus ? '暂停专注' : paused ? '继续专注' : '结束休息'
+  const setDuration = (i, n) => {
+    let tmp = [...draft]
+    tmp[i] = Math.min(i === 0 ? 120 : 60, Math.max(1, n))
+    setDraft(tmp)
+  }
+  const closeWriting = () => {
+    nav('')
+    if (t.phase === 'holding') finish()
+  }
+  return (
+    <main
+      className={
+        (native ? 'native' : 'preview') +
+        (writing ? ' writing' : '') +
+        (cfg.zone === 2 && !writing ? ' over' : '')
+      }
+    >
+      {!native && (
+        <Snow
+          type={cfg.style}
+          contrast={cfg.contrast}
+          phase={t.phase}
+          level={snowLevel}
+          zone={silent ? 3 : cfg.zone}
+        />
+      )}
+      <section className={'sheet' + (hidden ? ' concealed' : '')} aria-label="雪间计时器">
+        {writing ? (
+          <Write
+            strokes={strokes.current}
+            back={closeWriting}
+            clock={rest ? (t.phase === 'holding' ? '时间到，写完再走' : clock) : ''}
+          />
+        ) : (
+          <>
+            <header
+              inert={!!panel}
+              className={'hero' + (clock.length > 5 ? ' longclock' : '')}
+              onMouseDown={(e) => {
+                if (e.button === 0 && !e.target.closest('button')) send('drag')
+              }}
+            >
+              <Snow
+                type={cfg.style}
+                contrast={cfg.contrast}
+                phase={t.phase}
+                small
+                zone={cfg.zone === 3 || silent ? 3 : 0}
+              />
+              <div className="head">
+                <button className="brand" onClick={() => nav('info')} title="关于雪间">
+                  <Snowflake weight="bold" size={21} /> 雪间 <span>SnowPause</span>
+                </button>
+                <nav>
+                  <button
+                    title="计时设置"
+                    disabled={!free}
+                    aria-label="计时设置"
+                    onClick={() => {
+                      setDraft([...plan(cfg)])
+                      setPanel('time')
+                    }}
+                  >
+                    <GearSix />
+                  </button>
+                  <button title={native ? '收起到托盘' : '收起面板'} aria-label="收起面板" onClick={hide}>
+                    <Minus weight="bold" />
+                  </button>
+                  {native && (
+                    <button title="退出雪间" aria-label="退出" onClick={() => send('exit')}>
+                      <X />
+                    </button>
+                  )}
+                </nav>
+              </div>
+              <div className="time">{clock}</div>
+              <div className="state">
+                {t.demo ? '试玩 · ' : ''}
+                {current}
+                <span />
+                {rest ? '起身喝口水' : free ? '休息 ' + short + ' 分钟' : '第 ' + (day.rounds + 1) + ' 轮'}
+              </div>
+            </header>
+            <div className="body" inert={!!panel}>
+              {free ? (
+                <div className="pills">
+                  {['25 分钟', '50 分钟', '自定义'].map((label, i) => (
+                    <button
+                      key={i}
+                      aria-pressed={i === cfg.preset}
+                      onClick={() => (i === 2 ? nav('time') : change({ preset: i }))}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="run">
+                  <div>
+                    <span>{rest ? '休息进度' : '本轮进度'}</span>
+                    <span>{Math.floor(100 * (1 - t.left / t.duration))}%</span>
+                  </div>
+                  <progress max={t.duration} value={t.duration - t.left} />
+                </div>
+              )}
+              <div className="primary">
+                {rest ? (
+                  <button className="blue" onClick={() => nav('write')}>
+                    <NotePencil size={20} />
+                    雪地写字
+                  </button>
+                ) : (
+                  <button className="blue" onClick={() => toggle()}>
+                    {focus ? <Pause weight="fill" /> : <Play weight="fill" />}
+                    {action}
+                  </button>
+                )}
+                {!free && (
+                  <button className="end" onClick={finish}>
+                    {rest ? <Check /> : <Stop weight="fill" />}
+                    {rest ? '结束休息' : '结束'}
+                  </button>
+                )}
+              </div>
+              <div className="rows">
+                <Next
+                  icon={CloudSnow}
+                  title="桌面雪景"
+                  value={
+                    silent
+                      ? '暂时隐藏'
+                      : cfg.zone === 3
+                        ? '已关闭'
+                        : types[cfg.style] + ' · ' + contrasts[cfg.contrast] + ' · ' + zones[cfg.zone]
+                  }
+                  go={() => nav('snow')}
+                />
+                <Next
+                  icon={Waveform}
+                  title="环境音"
+                  value={aud || '静音'}
+                  go={() => {
+                    ready()
+                    nav('sound')
+                  }}
+                />
+                {rest ? (
+                  <div className="resttip">
+                    <Coffee size={21} />
+                    <span>让眼睛歇一会儿，看看远处。</span>
+                  </div>
+                ) : (
+                  <Next
+                    icon={NotePencil}
+                    title="雪地写字"
+                    value={free ? '制作贺卡' : '休息时开放'}
+                    go={() => nav('write')}
+                    disabled={focus || paused}
+                  />
+                )}
+              </div>
+              <div className="foot">
+                <span>
+                  <Timer size={16} />
+                  今日 {day.rounds} 轮 · {day.minutes} 分钟
+                </span>
+                {free ? (
+                  <button onClick={() => begin(true)}>
+                    <FastForward weight="fill" />
+                    试玩 15 秒
+                  </button>
+                ) : (
+                  <button onClick={() => key('hideSnow')}>
+                    {silent || cfg.zone === 3 ? '显示雪景' : '暂时隐藏雪景'}
+                  </button>
+                )}
+              </div>
+            </div>
+            {panel && (
+              <section className="drawer" aria-label={titles[panel]}>
+                <div className="drawerHead">
+                  <button onClick={() => nav('')} aria-label="返回">
+                    <ArrowLeft />
+                  </button>
+                  <h2>{titles[panel]}</h2>
+                </div>
+                {panel === 'time' && (
+                  <>
+                    <p>每完成 4 轮专注，安排一次长休息。</p>
+                    {['专注', '短休息', '长休息'].map((l, i) => (
+                      <div className="step" key={l}>
+                        <b>{l}</b>
+                        <button
+                          aria-label={'减少' + l}
+                          onClick={() => setDuration(i, Number(draft[i]) - 1)}
+                        >
+                          <Minus />
+                        </button>
+                        <input
+                          type="number"
+                          aria-label={l + '分钟'}
+                          min="1"
+                          max={i === 0 ? 120 : 60}
+                          value={draft[i]}
+                          onChange={(e) => {
+                            let q = [...draft]
+                            q[i] = e.target.value
+                            setDraft(q)
+                          }}
+                          onBlur={(e) => setDuration(i, Math.round(+e.target.value) || 1)}
+                        />
+                        <span>分</span>
+                        <button aria-label={'增加' + l} onClick={() => setDuration(i, +draft[i] + 1)}>
+                          <Plus />
+                        </button>
+                      </div>
+                    ))}
+                    <Toggle checked={cfg.auto} onChange={(auto) => change({ auto })}>
+                      休息后自动开始下一轮
+                    </Toggle>
+                    <button
+                      className="blue apply"
+                      onClick={() => {
+                        change({
+                          preset: 2,
+                          custom: draft.map((n, i) =>
+                            Math.max(1, Math.min(i ? 60 : 120, Math.round(+n) || 1)),
+                          ),
+                        })
+                        nav('')
+                      }}
+                    >
+                      应用时长
+                    </button>
+                  </>
+                )}
+                {panel === 'snow' && (
+                  <>
+                    <p className="snow-tip">左右预览浅色与深色背景。白底阅读可选「醒目」。</p>
+                    <div className="kinds">
+                      {types.map((l, i) => (
+                        <button
+                          key={i}
+                          aria-pressed={i === cfg.style}
+                          onClick={() => {
+                            setSilent(false)
+                            change({ style: i, zone: cfg.zone === 3 ? 0 : cfg.zone })
+                          }}
+                        >
+                          <div>
+                            <Snow type={i} contrast={cfg.contrast} small preview phase="focus" />
+                          </div>
+                          {l}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="clarity">
+                      <b>雪花对比度</b>
+                      <div className="pills" role="group" aria-label="雪花对比度">
+                        {contrasts.map((label, i) => (
+                          <button
+                            key={i}
+                            aria-pressed={cfg.contrast === i}
+                            onClick={() => change({ contrast: i })}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {zones.map((z, i) => (
+                      <button
+                        key={i}
+                        className="zone"
+                        onClick={() => {
+                          change({ zone: i })
+                          setSilent(false)
+                        }}
+                        aria-pressed={cfg.zone === i}
+                      >
+                        <span>
+                          <b>{z}</b>
+                          <small>
+                            {
+                              [
+                                native
+                                  ? '窗沿积雪，最大化时只在两侧和底边下雪'
+                                  : '避开工作窗口，雪落在窗口上沿',
+                                '仅在任务栏上方下雪，适合看图和阅读',
+                                '雪花掠过正文，鼠标可穿透点击',
+                                '只保留计时和提醒',
+                              ][i]
+                            }
+                          </small>
+                        </span>
+                        {cfg.zone === i && <Check weight="bold" />}
+                      </button>
+                    ))}
+                    <button className="blue apply" onClick={() => nav('')}>
+                      完成
+                    </button>
+                  </>
+                )}
+                {panel === 'sound' && (
+                  <>
+                    <p>拖动试听，可叠加。专注时播放，暂停和休息时淡出。</p>
+                    {tunes.map((l, i) => {
+                      const Icon = [CloudSnow, Fire, Wind][i]
+                      return (
+                        <label className="slider" key={i}>
+                          <Icon size={18} />
+                          <b>{l}</b>
+                          <input
+                            type="range"
+                            aria-label={l}
+                            value={cfg.melody[i]}
+                            onChange={(e) => {
+                              ready()
+                              let m = [...cfg.melody]
+                              m[i] = +e.target.value
+                              change({ melody: m })
+                            }}
+                          />
+                          <span>{cfg.melody[i]}%</span>
+                        </label>
+                      )
+                    })}
+                    <Toggle
+                      checked={cfg.chime}
+                      onChange={(chime) => {
+                        change({ chime })
+                        if (chime) {
+                          ready()
+                          ring()
+                        }
+                      }}
+                    >
+                      到点轻铃提醒
+                    </Toggle>
+                    <button className="blue apply" onClick={() => nav('')}>
+                      完成
+                    </button>
+                  </>
+                )}
+                {panel === 'info' && (
+                  <div className="intro">
+                    <h3>雪间 · SnowPause</h3>
+                    <p>{native ? 'Windows x64 体验版　0.2.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <b>专注时，让雪慢慢积起来</b>
+                    <p>
+                      从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15
+                      秒试玩不记入今日统计。
+                    </p>
+                    <b>不打扰正在做的事</b>
+                    <p>
+                      {native
+                        ? '拖动图画可移动面板。点减号收至托盘，右键托盘图标可操作计时和退出。'
+                        : '点减号收起，再点右下角雪花返回。Windows 版可从系统托盘控制。'}{' '}
+                      画面和统计留在本机。
+                    </p>
+                    <p>灵感来自 Esther 不二的 Snow Focus。独立设计与实现。</p>
+                    <button className="blue apply" onClick={() => nav('')}>
+                      知道了
+                    </button>
+                  </div>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </section>
+      {!native && (
+        <aside>
+          <button aria-label="显示或收起雪间" onClick={() => (hidden ? open() : hide())}>
+            <Snowflake size={20} weight="bold" />
+            {hidden ? clock : '雪间'}
+          </button>
+        </aside>
+      )}
+    </main>
+  )
+}

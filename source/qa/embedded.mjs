@@ -1,0 +1,124 @@
+import { JSDOM } from 'jsdom'
+import { createCanvas, Image } from '@napi-rs/canvas'
+import { readFileSync, writeFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const app = readFileSync('SnowPause.html', 'utf8')
+const dom = new JSDOM(app, {
+  url: 'file:///C:/SnowPause/SnowPause.html',
+  pretendToBeVisual: true,
+  runScripts: 'outside-only',
+})
+const w = dom.window,
+  d = w.document,
+  pause = (n = 50) => new Promise((resolve) => setTimeout(resolve, n))
+const msgs = [],
+  events = new w.EventTarget(),
+  surfaces = new WeakMap()
+let time = 0
+w.performance.now = () => time
+w.matchMedia = () => ({ matches: false })
+w.chrome = { webview: Object.assign(events, { postMessage: (m) => msgs.push(m) }) }
+w.ResizeObserver = class {
+  observe() {}
+  disconnect() {}
+}
+w.requestAnimationFrame = () => 1
+w.Image = Image
+w.HTMLCanvasElement.prototype.getContext = function () {
+  if (!surfaces.has(this)) surfaces.set(this, createCanvas(this.width, this.height))
+  let ctx = surfaces.get(this).getContext('2d')
+  if (!ctx.__wrapped) {
+    const draw = ctx.drawImage.bind(ctx)
+    ctx.drawImage = (img, ...params) => draw(surfaces.get(img) ?? img, ...params)
+    ctx.__wrapped = true
+  }
+  return ctx
+}
+w.HTMLCanvasElement.prototype.toBlob = function (cb) {
+  const b = surfaces.get(this).toBuffer('image/png')
+  assert.equal(b.readUInt32BE(16), 1440)
+  assert.equal(b.readUInt32BE(20), 1210)
+  writeFileSync('qa/test-postcard.png', b)
+  cb({ length: b.length })
+}
+w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ width: 720, height: 350, left: 0, top: 0 })
+w.HTMLCanvasElement.prototype.setPointerCapture = () => {}
+w.URL.createObjectURL = (b) => 'blob:' + b.length
+w.URL.revokeObjectURL = () => {}
+const check = async (text) => {
+  for (let i = 0; i < 60; i++) {
+    if (d.body.querySelector('main')?.textContent.includes(text)) return
+    await pause(40)
+  }
+  throw Error(text + ' ' + d.body.querySelector('main')?.textContent)
+}
+const click = async (text) => {
+  const button = [...d.querySelectorAll('button')].find((x) => x.textContent === text)
+  assert(button, text)
+  button.click()
+  await pause(55)
+}
+const emit = async (data) => {
+  events.dispatchEvent(new w.MessageEvent('message', { data }))
+  await pause()
+}
+w.eval(d.querySelector('script').textContent)
+await check('开始专注')
+await pause(120)
+assert(msgs.includes('ready'))
+assert(d.querySelector('main.native'))
+d.querySelector('button.row').click()
+await pause()
+await click('醒目')
+assert(msgs.at(-1).endsWith(' 2'))
+await click('清晰')
+assert(msgs.at(-1).endsWith(' 1'))
+await click('完成')
+await click('试玩 15 秒')
+time = 3500
+await emit('pulse')
+await check('00:12')
+await emit('suspend')
+await check('已暂停')
+time = 54500
+await emit('toggle')
+time += 11600
+await emit('pulse')
+await check('休息中')
+await click('雪地写字')
+assert(msgs.includes('wide'))
+const cv = d.querySelector('.paper canvas')
+for (const [i, x, y] of [
+  [0, 230, 115],
+  [1, 364, 243],
+  [1, 490, 112],
+]) {
+  let e = new w.MouseEvent(i ? 'pointermove' : 'pointerdown', {
+    button: 0,
+    clientX: x,
+    clientY: y,
+    bubbles: true,
+  })
+  Object.defineProperty(e, 'pointerId', { value: 1 })
+  cv.dispatchEvent(e)
+}
+await pause()
+await click('生成贺卡')
+await check('下载贺卡')
+assert(d.querySelector('a[download]').href.startsWith('blob:'))
+await click('继续写')
+time += 31000
+await emit('pulse')
+await check('时间到，写完再走')
+await click('返回')
+await check('开始专注')
+await click('50 分钟')
+await emit('toggle')
+time += 3000001
+await emit('pulse')
+await check('今日 1 轮 · 50 分钟')
+await emit('stop')
+assert(msgs.includes('normal'))
+assert.equal(msgs.filter((m) => m === 'done').length, 1)
+console.log('WebView bridge simulation OK', msgs)
+dom.window.close()

@@ -1,0 +1,72 @@
+// A deadline drives the timer. A missed display frame never extends a session.
+export const presets = [
+  [25, 5, 15],
+  [50, 10, 20],
+]
+export const defaults = {
+  preset: 0,
+  custom: [35, 7, 20],
+  style: 0,
+  zone: 0,
+  contrast: 1,
+  melody: [0, 0, 0],
+  chime: true,
+  auto: false,
+}
+export function today(d = new Date()) {
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')
+}
+export const emptyDay = (date = today()) => ({ date, rounds: 0, minutes: 0 })
+export function load(key, def) {
+  try {
+    return { ...def, ...JSON.parse(localStorage.getItem(key)) }
+  } catch {
+    return { ...def }
+  }
+}
+export function save(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val))
+  } catch {}
+}
+export function plan(p) {
+  return presets[p.preset] || p.custom
+}
+export const idle = () => ({ phase: 'idle', duration: 0, left: 0, until: 0, demo: false, long: false })
+function stage(phase, duration, now, demo, long = false) {
+  return { phase, duration, until: now + duration, left: duration, demo, long }
+}
+export function start(p, now, demo = false) {
+  return stage('focus', demo ? 15000 : plan(p)[0] * 60000, now, demo)
+}
+export function freeze(t, now) {
+  if (t.phase === 'pause') return { ...t, phase: 'focus', until: now + t.left }
+  if (t.phase !== 'focus' || now >= t.until) return t
+  return { ...t, phase: 'pause', left: t.until - now }
+}
+export function advance(t, p, d, now, date = today(), writing = false) {
+  let day = d.date === date ? d : emptyDay(date)
+  if (t.phase === 'idle' || t.phase === 'pause' || t.phase === 'holding') return { t, day }
+  const left = Math.max(0, Math.min(t.duration, t.until - now))
+  if (left > 0) return { t: { ...t, left }, day }
+  if (t.phase === 'focus') {
+    if (!t.demo) day = { ...day, rounds: day.rounds + 1, minutes: day.minutes + t.duration / 60000 }
+    const big = !t.demo && day.rounds % 4 === 0
+    const duration = t.demo ? 30000 : plan(p)[big ? 2 : 1] * 60000
+    return { t: stage('rest', duration, now, t.demo, big), day, signal: 'rest' }
+  }
+  if (writing) return { t: { ...t, left: 0, phase: 'holding' }, day, signal: 'done' }
+  return { t: !t.demo && p.auto ? start(p, now) : idle(), day, signal: 'done' }
+}
+export function format(ms) {
+  let total = Math.ceil(ms / 1000)
+  return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0')
+}
+export function progress(t) {
+  if (!t.duration) return 0
+  return t.phase === 'rest'
+    ? Math.max(0, 1 - (1 - t.left / t.duration) * 1.5)
+    : t.phase === 'holding'
+      ? 0
+      : 1 - t.left / t.duration
+}

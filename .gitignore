@@ -1,0 +1,16 @@
+node_modules/
+dist/
+out/
+sdk/
+sdk.zip
+*.res
+*.exe
+*.dll
+*.zip
+*.pdb
+.zig-cache/
+zig-cache/
+.DS_Store
+source/SnowPause.html
+source/qa/test-postcard.png
+source/weather_test

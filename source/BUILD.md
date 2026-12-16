@@ -1,0 +1,38 @@
+# 雪间的构建与测试
+
+应用由一个本地 HTML 和一个 Win32 宿主组成。已编译的文件在上一级目录。无需编译即可使用。前端使用 React、Vite 和 Phosphor。图像已内置，音轨由 Web Audio 实时合成。系统层用 Win32 C、WebView2 SDK 和 GDI。native/EventToken.h 是用于交叉编译的单字段结构体声明。编译目标为 x86_64-windows-gnu。
+
+## 重新构建
+
+从 source 目录运行。前置工具为 Node.js 22.12 以上及 Zig 0.14.1。PowerShell 脚本从 NuGet 取 Microsoft.Web.WebView2 1.0.2903.40，然后把三项产物放在 source/out 文件夹。
+
+```powershell
+.\build.ps1
+```
+
+也可以在 Linux 或 WSL 中，用下列命令交叉编译。需要 zig、curl、unzip 和 Node.js。
+
+```bash
+bash build.sh
+```
+
+## 复现测试
+
+```bash
+node --test prototype/tests/clock.test.mjs
+cc -std=c11 -O2 native/weather_test.c -lm -o weather_test
+./weather_test
+(cd qa && npm ci)
+node qa/embedded.mjs
+```
+
+最后一条读取构建过程中生成的 source/SnowPause.html，用 jsdom 加本地 Canvas 模拟 WebView 消息、笔迹与生成 PNG，输出 qa/test-postcard.png。模拟不包含真实的 Win32 窗口或 WebView2 Runtime。
+
+## 关键文件
+
+- native/app.c 管理托盘、隐藏和恢复、会话事件、窗口矩形、WebView2 消息和图层合成。
+- native/weather.h 提供与平台解耦的像素绘制、遮挡测试和雪层形状。
+- prototype/src/clock.js 提供计时状态、休息和轮次。
+- prototype/src/Write.jsx 提供深度图、笔迹回放、贺卡编码和导出。
+- prototype/src/snow.jsx 仅渲染插画中的雪和浏览器预览。
+- pack.mjs 将 Vite 构建结果打包成离线单文件。
