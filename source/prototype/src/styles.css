@@ -1542,3 +1542,135 @@ aside button {
   color: #172d48;
   background: #ffdf95;
 }
+
+.calendar .month button.homeDate {
+  width: auto;
+  padding: 0 7px;
+  background: #e8f1fd;
+  font-size: 12px;
+}
+.calendar .weekRange {
+  margin-top: -6px;
+  height: 42px;
+}
+.calendar .weekRange strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.weekFigure {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #d5e3f4;
+  background: #103160;
+}
+.weekFigure canvas {
+  border-radius: 0;
+}
+.weekFigure .weekDays {
+  position: absolute;
+  inset: 60% 4.79% 2.1%;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.weekDays button {
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  margin: 0 1px;
+}
+.weekDays button[aria-pressed='true'] {
+  border-color: #5a91d6;
+  background: #4289e60b;
+}
+.weekDays button:hover:not(:disabled) {
+  background: #77a9e81c;
+}
+.weekInfo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+  font-size: 13px;
+  color: #274369;
+}
+.weekInfo button,
+.calendarBottom button,
+.weekActions button,
+.weekActions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 9px;
+  background: #e5effd;
+  color: #20539e;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 10px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.weekInfo button {
+  margin-left: auto;
+}
+.weekInfo svg,
+.weekActions svg,
+.calendarBottom button svg {
+  font-size: 16px;
+}
+.weekActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: auto;
+}
+.weekActions a,
+.weekActions button {
+  height: 40px;
+  flex: 1;
+  padding: 6px;
+}
+.weekActions button:first-child:not(:disabled) {
+  background: #235abd;
+  color: white;
+}
+.weekActions button:first-child:hover:not(:disabled) {
+  background: #1a499f;
+}
+.weekActions a:hover {
+  background: #d6e6ff;
+}
+.weekActions button.demoOnly {
+  background: transparent;
+  flex: 0 0 auto;
+}
+.calendar .weekTip {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 9px;
+  color: #546e8c;
+}
+.calendarBottom button {
+  padding: 7px 8px;
+  margin-left: auto;
+}
+.calendarBottom {
+  gap: 5px;
+}
+.calendarBottom a {
+  padding: 7px 9px;
+}
+.calendar .calendarBottom span {
+  min-width: 0;
+}
+@media (max-height: 525px) {
+  .calendar .weekRange {
+    height: 34px;
+  }
+  .weekInfo {
+    min-height: 40px;
+  }
+  .weekFigure {
+    flex-shrink: 0;
+  }
+}

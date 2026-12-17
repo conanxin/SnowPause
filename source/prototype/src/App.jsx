@@ -101,6 +101,7 @@ export function App() {
     [day, setDay] = useState(readDay),
     [t, setT] = useState(idle),
     [panel, setPanel] = useState(''),
+    [weekly, setWeekly] = useState(false),
     [hidden, setHidden] = useState(false),
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
@@ -147,6 +148,7 @@ export function App() {
   const change = (patch) => setCfg((old) => ({ ...old, ...patch }))
   const nav = (name) => {
     if (name === 'time') setDraft([...cfg.custom])
+    if (name === 'calendar') setWeekly(false)
     setPanel(name)
   }
   const open = () => {
@@ -591,7 +593,7 @@ export function App() {
                   <button onClick={() => nav('')} aria-label="返回">
                     <ArrowLeft />
                   </button>
-                  <h2>{titles[panel]}</h2>
+                  <h2>{panel === 'calendar' && weekly ? '一周灯火' : titles[panel]}</h2>
                   {panel === 'buddy' && native && (
                     <button className="drawMore" onClick={() => nav('park')}>
                       <Campfire size={16} />
@@ -616,8 +618,9 @@ export function App() {
                     </button>
                   )}
                   {panel === 'calendar' && (
-                    <button className="drawMore" onClick={() => nav('')}>
-                      完成
+                    <button className="drawMore" onClick={() => setWeekly(!weekly)}>
+                      <CalendarBlank size={16} />
+                      {weekly ? '返回月历' : '一周灯火'}
                     </button>
                   )}
                 </div>
@@ -634,7 +637,16 @@ export function App() {
                     Toggle={Toggle}
                   />
                 )}
-                {panel === 'calendar' && <Calendar days={days} today={day.date} />}
+                {panel === 'calendar' && (
+                  <Calendar
+                    days={days}
+                    today={day.date}
+                    weekly={weekly}
+                    send={native ? send : null}
+                    available={(free || t.phase === 'rest') && !match[0]}
+                    lights={cfg.lights}
+                  />
+                )}
                 {panel === 'scene' && native && (
                   <div className="decor">
                     <div className="decorPreview">
@@ -1053,7 +1065,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.10.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.11.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

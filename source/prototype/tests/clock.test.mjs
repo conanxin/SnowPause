@@ -170,3 +170,43 @@ test('snooze needs a completed break, never writes another round or enables auto
   assert.equal(extraRest(idle(), 0).phase, 'idle')
   assert.equal(p.repeatBell, false)
 })
+
+import { weekOf, shiftDate, sampleWeek, lightSequence } from '../src/history.js'
+test('a Monday to Sunday week crosses years, skips future data and caps only the lights', () => {
+  const days = {
+    '2026-12-28': { minutes: 80, rounds: 2 },
+    '2026-12-31': { minutes: 250, rounds: 10 },
+    '2027-1-1': { minutes: 50, rounds: 2 },
+    '2027-1-3': { minutes: 120, rounds: 8 },
+  }
+  const week = weekOf('2027-1-1', days, '2027-1-2')
+  assert.equal(week.monday, '2026-12-28')
+  assert.equal(week.sunday, '2027-1-3')
+  assert.deepEqual([week.active, week.minutes, week.rounds, week.brightest], [3, 380, 14, 3])
+  assert.equal(week.dates[5].future, false)
+  assert.equal(week.dates[6].future, true)
+  assert.equal(lightSequence(week.dates), '282')
+  assert.equal(days['2026-12-31'].rounds, 10)
+})
+test('calendar math uses local dates through leap days, Sunday, month-end, and DST', () => {
+  assert.equal(shiftDate('2024-3-1', -1), '2024-2-29')
+  assert.equal(shiftDate('2026-3-7', 2), '2026-3-9')
+  assert.equal(shiftDate('2026-11-1', 1), '2026-11-2')
+  assert.equal(weekOf('2024-3-3', {}, '2024-3-4').monday, '2024-2-26')
+  assert.equal(weekOf('2024-3-4', {}, '2024-3-4').monday, '2024-3-4')
+})
+test('sample data, invalid rows, empty weeks and ties', () => {
+  const empty = weekOf('2026-12-7', { '2026-12-7': { rounds: -1, minutes: 80 } }, '2026-12-15')
+  assert.deepEqual([empty.active, empty.brightest, lightSequence(empty.dates)], [0, -1, ''])
+  const sample = sampleWeek()
+  assert.deepEqual(
+    [sample.active, sample.minutes, sample.rounds, lightSequence(sample.dates)],
+    [6, 585, 23, '241835'],
+  )
+  const tied = weekOf(
+    '2026-12-7',
+    { '2026-12-7': { rounds: 1, minutes: 1 }, '2026-12-8': { rounds: 1, minutes: 2 } },
+    '2026-12-13',
+  )
+  assert.equal(tied.brightest, 0)
+})

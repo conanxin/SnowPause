@@ -1,4 +1,4 @@
-// SnowPause 0.10.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.11.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -196,8 +196,19 @@ static void menu(void) {
 static void command(LPCWSTR msg) {
     if (reminderCommand(msg))
         return;
+    if (!wcsncmp(msg, L"recap ", 6)) {
+        if (!wcscmp(msg + 6, L"stop")) {
+            if (recap.count) {
+                endRecap();
+                scenePulse(1);
+            }
+        } else
+            beginRecap(msg + 6);
+        return;
+    }
     if (!wcscmp(msg, L"lanterns")) {
         if (park.theme == 3 && !park.game.mode && sceneLights && playAllowed()) {
+            endRecap();
             park.previewUntil = GetTickCount64() + 10000;
             scenePulse(1);
         }
@@ -509,7 +520,11 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == PARK_FRAME)
             matchFrame();
         if (a == FOREST_FRAME && park.animated && !park.game.mode) {
-            if (park.previewUntil && GetTickCount64() >= park.previewUntil)
+            if (recap.count &&
+                (GetTickCount64() - recap.start >= (ULONGLONG)(recap.index + 1) * RECAP_DAY_MS ||
+                 fullOn(focusMonitor())))
+                scenePulse(0);
+            else if (park.previewUntil && GetTickCount64() >= park.previewUntil)
                 scenePulse(1);
             else if (!showPark()) {
                 hidePark();

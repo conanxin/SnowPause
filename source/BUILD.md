@@ -144,3 +144,15 @@ cc -std=c11 -O2 qa/park_preview.c -lm -o /tmp/snowpause-park
 ```
 
 实机复测可先试灯，再选“等我确认”，打开轻铃和补响，运行 1 分钟专注与 1 分钟休息。收进托盘后分别观察两张卡片和补响。另一轮用试玩测试两分钟加时、再休息、漫游、回到主面板和试玩不入账。
+
+## v0.11.0 一周灯火
+
+- `prototype/src/history.js` 按本机日历日期定位周一，使用当地中午推进日期，避免夏令时切换时丢失一天。图表读取原有每日汇总，周报和示例都不回写历史。用 `TZ=America/New_York node --test prototype/tests/clock.test.mjs` 可复测跨夏令时。
+- `prototype/src/weekCard.js` 把周统计与本机渲染的村庄图层合成到 1440 × 1080 画布。`qa/embedded.mjs` 模拟日历操作，会在 qa 目录生成 test-week.png 和 test-week-sample.png，用于检查实际导出尺寸和图文布局。
+- `native/outing.h` 接收一到七个数值为 1 至 8 的灯数，不需要具体日期、统计或图像。单日回放与整周回放共用计时器和鼠标穿透窗口，切换日期或停止回放会恢复原场景。Windows 集成测试覆盖时间边界、锁屏、专注、主动取消与玩雪切换。
+- 图层已放入源码。修改村庄后，使用以下命令生成三层透明的 WebP，再按上面的步骤构建应用。
+
+```bash
+cc -std=c11 -O2 qa/week_art.c -lm -o /tmp/snowpause-week
+/tmp/snowpause-week | convert -size 1080x1170 -depth 8 rgba:- -quality 94 -strip prototype/src/week-art.webp
+```

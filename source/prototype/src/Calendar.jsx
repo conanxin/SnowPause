@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react'
-import { CaretLeft, CaretRight, DownloadSimple } from '@phosphor-icons/react'
-import { dateSeed, monthGrid, shiftMonth } from './history'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
+import { CaretLeft, CaretRight, DownloadSimple, Play, Stop } from '@phosphor-icons/react'
+import { dateSeed, monthGrid, shiftMonth, sampleWeek, weekOf, shiftDate, lightSequence } from './history'
+import { loadArt, paintWeek, weekdays, shortDate, spanLabel } from './weekCard'
 
 // Re-create a scene from the date instead of storing an image for every day.
 // A session adds a star and the accumulated minutes change the snowy shore.
@@ -182,31 +183,235 @@ function paint(canvas, key, { rounds, minutes }) {
   ctx.font = '15px "Segoe UI",sans-serif'
   ctx.fillText('min   ·   ' + rounds + ' 轮', 25 + String(minutes).length * 19, 71)
 }
-export function Calendar({ days, today }) {
-  const [key, pick] = useState(today),
-    [url, setUrl] = useState('')
+export function Calendar({ days, today, weekly, send, available, lights }) {
+  const [key, setKey] = useState(today)
+  const [sample, setSample] = useState(false),
+    [pickedSample, setPickedSample] = useState(4)
+  const [download, setDownload] = useState(null),
+    [error, setError] = useState('')
+  const [playing, setPlaying] = useState(null),
+    [blocked, setBlocked] = useState(false)
   const ref = useRef()
+  const demo = sample && weekly
   const [year, month, date] = key.split('-').map(Number)
   const { dates, offset, active, minutes, rounds } = monthGrid(year, month, days)
-  const chosen = dates[date - 1],
-    present = today.split('-').slice(0, 2).join('-') === year + '-' + month
+  const present = today.split('-').slice(0, 2).join('-') === year + '-' + month
+  const week = useMemo(() => (demo ? sampleWeek() : weekOf(key, days, today)), [demo, key, days, today])
+  const chosen = demo ? week.dates[pickedSample] : dates[date - 1]
+  const track = week.dates.filter((d) => d.rounds)
+  const displayed = playing?.day || chosen
+  const tag = weekly
+    ? (demo ? 'sample' : week.monday) +
+      '-' +
+      week.dates.map((d) => (d.future ? 'f' : d.rounds + '_' + d.minutes)).join('-')
+    : key + '_' + chosen.rounds + '_' + chosen.minutes
+  const url = download?.tag === tag ? download.url : null
+  const canReplay = !!send && lights && available
+  const stop = () => {
+    if (playing) send('recap stop')
+    setPlaying(null)
+    setBlocked(false)
+  }
+  function pick(k) {
+    stop()
+    if (demo) setPickedSample(week.dates.findIndex((d) => d.key === k))
+    else setKey(k)
+  }
+  function startReplay(sequence) {
+    if (!sequence.length || !canReplay) return
+    setBlocked(false)
+    setPlaying({ sequence, day: sequence[0] })
+    send('recap ' + lightSequence(sequence))
+  }
+  useEffect(() => {
+    if (!send) return
+    const host = window.chrome.webview
+    const onMessage = ({ data }) => {
+      if (typeof data !== 'string' || !data.startsWith('recap ')) return
+      const n = Number(data.slice(6))
+      setBlocked(n < 0)
+      setPlaying((p) => (p && n > 0 && n <= p.sequence.length ? { ...p, day: p.sequence[n - 1] } : null))
+    }
+    host.addEventListener('message', onMessage)
+    return () => {
+      host.removeEventListener('message', onMessage)
+      send('recap stop')
+    }
+  }, [send])
+  useEffect(() => {
+    setSample(false)
+    setPlaying(null)
+    setBlocked(false)
+    if (send) send('recap stop')
+  }, [weekly, send])
   useEffect(() => {
     const cv = ref.current
-    paint(cv, key, chosen)
-    setUrl('')
     let canceled = false,
       created = ''
-    if (chosen.rounds)
+    setError('')
+    setDownload(null)
+    async function redraw() {
+      if (weekly) {
+        const img = await loadArt()
+        if (canceled) return
+        paintWeek(cv, week, demo, img)
+      } else paint(cv, key, chosen)
+      if (weekly ? !week.active : !chosen.rounds) return
       cv.toBlob((b) => {
-        if (canceled || !b) return
+        if (canceled) return
+        if (!b) {
+          setError('未能生成 PNG，请重新打开日历。')
+          return
+        }
         created = URL.createObjectURL(b)
-        setUrl(created)
+        setDownload({ tag, url: created })
       }, 'image/png')
+    }
+    redraw().catch(() => {
+      if (!canceled) setError('未能绘制雪景，请重新打开日历。')
+    })
     return () => {
       canceled = true
       if (created) URL.revokeObjectURL(created)
     }
-  }, [key, chosen.minutes, chosen.rounds])
+  }, [tag, weekly])
+  if (weekly) {
+    const selected = week.dates.find((d) => d.key === displayed.key)
+    const peak = week.dates[week.brightest]
+    function changeWeek(by) {
+      stop()
+      const next = shiftDate(key, 7 * by)
+      setKey(weekOf(next, days, today).dates.find((d) => d.key === next).future ? today : next)
+    }
+    const hint =
+      error ||
+      (playing
+        ? '桌面回放中 · ' +
+          (playing.sequence.indexOf(playing.day) + 1) +
+          ' / ' +
+          playing.sequence.length +
+          '　切换日期可停止'
+        : blocked
+          ? '暂时无法回放，请退出全屏或稍后再试。'
+          : demo
+            ? '这是示例数据，不会写入你的日历。'
+            : !peak
+              ? '这一周还没有完成记录。可以先看看示例周。'
+              : !available && send
+                ? '专注或玩雪结束后，就可以在桌面回放。'
+                : !lights && send
+                  ? '打开「布置冬景」里的灯光与炊烟后，可在桌面回放。'
+                  : '点柱状图查看当天。村庄按这一周最多的单日轮数点灯。')
+    return (
+      <div className="calendar weekly">
+        <div className="month weekRange">
+          <button aria-label="上一周" disabled={demo} onClick={() => changeWeek(-1)}>
+            <CaretLeft />
+          </button>
+          <strong>
+            {demo
+              ? '示例周'
+              : week.current
+                ? '本周'
+                : shortDate(week.monday) + ' — ' + shortDate(week.sunday)}
+          </strong>
+          <button aria-label="下一周" disabled={demo || week.current} onClick={() => changeWeek(1)}>
+            <CaretRight />
+          </button>
+          <span />
+          {(!week.current || demo) && (
+            <button
+              className="homeDate"
+              onClick={() => {
+                stop()
+                setSample(false)
+                setKey(today)
+              }}
+            >
+              回到本周
+            </button>
+          )}
+        </div>
+        <div className="weekFigure">
+          <canvas
+            ref={ref}
+            width={1440}
+            height={1080}
+            aria-label={
+              (demo ? '示例周 ' : '') +
+              spanLabel(week) +
+              '，专注 ' +
+              week.minutes +
+              ' 分钟，' +
+              week.rounds +
+              ' 轮，' +
+              week.active +
+              ' 天'
+            }
+          />
+          <div className="weekDays">
+            {week.dates.map((d) => (
+              <button
+                key={d.key}
+                disabled={d.future}
+                onClick={() => pick(d.key)}
+                aria-pressed={d.key === displayed.key}
+                aria-label={d.key + ' · ' + (d.future ? '未到' : d.minutes + ' 分钟，' + d.rounds + ' 轮')}
+                title={d.future ? '未到' : d.minutes + ' 分钟 · ' + d.rounds + ' 轮'}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="weekInfo" aria-live="polite">
+          <b>
+            周{weekdays[selected?.index]}　{shortDate(displayed.key)}
+          </b>
+          {displayed.rounds
+            ? ' · ' + displayed.rounds + ' 轮 · ' + displayed.minutes + ' 分钟'
+            : '　暂无记录'}
+          {send && !!displayed.rounds && !playing && (
+            <button disabled={!canReplay} onClick={() => startReplay([chosen])}>
+              <Play weight="fill" />
+              回放当天
+            </button>
+          )}
+        </div>
+        <p className="weekTip">{hint}</p>
+        <div className="weekActions">
+          {send && (
+            <button
+              disabled={!playing && (!canReplay || !week.active)}
+              onClick={() => (playing ? stop() : startReplay(track))}
+            >
+              {playing ? <Stop weight="fill" /> : <Play weight="fill" />}
+              {playing ? '停止回放' : '回放一周'}
+            </button>
+          )}
+          {url ? (
+            <a href={url} download={'雪间-一周灯火-' + (demo ? '示例-' : '') + week.monday + '.png'}>
+              <DownloadSimple />
+              保存周报
+            </a>
+          ) : (
+            <button disabled>
+              <DownloadSimple />
+              保存周报
+            </button>
+          )}
+          <button
+            className="demoOnly"
+            onClick={() => {
+              stop()
+              setPickedSample(4)
+              setSample(!demo)
+            }}
+          >
+            {demo ? '退出示例' : '示例周'}
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="calendar">
       <canvas aria-label={key + ' 专注 ' + chosen.minutes + ' 分钟'} ref={ref} width={1440} height={540} />
@@ -232,6 +437,11 @@ export function Calendar({ days, today }) {
         >
           <CaretRight />
         </button>
+        {key !== today && (
+          <button className="homeDate" onClick={() => pick(today)}>
+            今天
+          </button>
+        )}
         <span>
           {active} 天 · {rounds} 轮 · {minutes} 分钟
         </span>
@@ -257,12 +467,24 @@ export function Calendar({ days, today }) {
       </div>
       <div className="calendarBottom">
         <span>
-          {chosen.rounds
-            ? month + ' 月 ' + date + ' 日 · ' + chosen.rounds + ' 轮 · ' + chosen.minutes + ' 分钟'
-            : key === today
-              ? '完成一轮专注，留下今天的雪景'
-              : '这一天没有专注记录'}
+          {error ||
+            (blocked
+              ? '请退出全屏后重试'
+              : chosen.rounds
+                ? month + ' 月 ' + date + ' 日 · ' + chosen.rounds + ' 轮 · ' + chosen.minutes + ' 分钟'
+                : key === today
+                  ? '完成一轮专注，留下今天的雪景'
+                  : '这一天没有专注记录')}
         </span>
+        {send && !!chosen.rounds && (
+          <button
+            title={canReplay ? '在桌面重现这一天的冰灯' : '请先结束专注或玩雪，并打开灯光'}
+            disabled={!playing && !canReplay}
+            onClick={() => (playing ? stop() : startReplay([chosen]))}
+          >
+            {playing ? '停止回放' : '回放当天'}
+          </button>
+        )}
         {chosen.rounds && url ? (
           <a href={url} download={'雪间-' + key + '.png'}>
             <DownloadSimple />
