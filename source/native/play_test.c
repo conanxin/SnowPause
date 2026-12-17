@@ -114,9 +114,20 @@ static void images(int width) {
             memcpy(ref, c.px, n * 4);
             residents(&c, &actor, users, 0, 3, v, light, time);
             assert((memcmp(c.px, ref, n * 4) == 0) == (light == 3));
-            for (size_t i = 0; i < n; i++)
-                for (int b = 0; b < 24; b += 8)
-                    assert(((c.px[i] >> b) & 255) <= (c.px[i] >> 24));
+            memcpy(ref, c.px, n * 4);
+            for (int count = 0; count <= 8; count++) {
+                uint32_t *previous = malloc(n * 4);
+                memcpy(previous, c.px, n * 4);
+                memcpy(c.px, ref, n * 4);
+                festivalSky(&c, count, 5.05f);
+                assert((memcmp(ref, c.px, n * 4) != 0) == (count >= 4));
+                iceLights(&c, count, time);
+                assert((memcmp(previous, c.px, n * 4) != 0) == (count > 0));
+                for (size_t i = 0; i < n; i++)
+                    for (int b = 0; b < 24; b += 8)
+                        assert(((c.px[i] >> b) & 255) <= (c.px[i] >> 24));
+                free(previous);
+            }
         }
     }
     free(base);
@@ -173,13 +184,15 @@ static void journey(void) {
     assert(!assist(&o, WARM) && firewood(&o) == 2);
 }
 int main(void) {
+    assert(previewLights(0) == 1 && previewLights(2) == 4 && previewLights(4.6f) == 8 &&
+           previewLights(11) == 8);
     journey();
     catches();
     rolling();
     int widths[] = {128, 496, 720, 1080, 1584};
     for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++)
         images(widths[i]);
-    puts("OK: catches, assists, relay, fire, trail, wood limits, 240 activity + 45 village frames across 5 "
+    puts("OK: catches, assists, relay, fire, trail, wood limits, 240 activity + 405 village frames across 5 "
          "sizes");
     return 0;
 }

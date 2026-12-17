@@ -14,7 +14,7 @@ static struct {
     uint32_t *backdrop;
     Outing game;
     int theme, spot, autoRest, which, lastTenth, guestCount, dirty;
-    ULONGLONG last, nextWalk;
+    ULONGLONG last, nextWalk, previewUntil;
     int autoWalk, autoStarted, animated;
 } park;
 static void freePark(void) {
@@ -93,7 +93,9 @@ static BOOL showPark(void) {
     if (!workArea(mon, &area))
         return FALSE;
     int active = park.game.mode != 0;
-    int n = min(1584, MulDiv((active ? 720 : 496) * sceneZoom, monitorDpi(mon), 9600));
+    int preview = park.previewUntil != 0;
+    int light = preview ? 3 : illumination;
+    int n = min(1584, MulDiv(((active || preview) ? 720 : 496) * sceneZoom, monitorDpi(mon), 9600));
     n = min(n, min(area.right - area.left, MulDiv(area.bottom - area.top, PARK_W, PARK_H)));
     int spot = park.spot ? park.spot : 1, lo = area.left, hi = area.right;
     if (IsWindowVisible(panel) && !IsIconic(panel) && GetWindowRect(panel, &r) &&
@@ -115,26 +117,37 @@ static BOOL showPark(void) {
     if (n < 128 || !sizePark(n))
         return FALSE;
     Art *s = &park.scene;
-    POINT pos = {active ? (lo + hi - n) / 2 : spot == 1 ? lo : hi - n, area.bottom - s->rows}, zero = {0};
+    POINT pos = {(active || preview) ? (lo + hi - n) / 2
+                 : spot == 1         ? lo
+                                     : hi - n,
+                 area.bottom - s->rows},
+          zero = {0};
     if (park.dirty) {
         Art cache = *s;
         cache.px = park.backdrop;
-        grove(&cache, park.theme, illumination, sceneLights, sceneRounds);
+        grove(&cache, park.theme, light, sceneLights, sceneRounds);
         if (park.theme == 3)
-            winterHomes(&cache, sceneLights, illumination);
+            winterHomes(&cache, sceneLights, light);
         park.dirty = 0;
     }
     memcpy(s->px, park.backdrop, (size_t)n * s->rows * 4);
     int moving = !snow.phase || snow.phase == 3;
     float t = active ? park.game.age : moving ? (GetTickCount64() % 3600000) * .001f : 6.5f;
-    winterSky(s, park.theme, illumination, t);
-    if (park.theme == 3 && sceneLights)
-        hearthSmoke(s, t, illumination);
+    if (preview)
+        t = (GetTickCount64() - (park.previewUntil - 10000)) * .001f;
+    int bulbs = preview ? previewLights(t) : sceneRounds;
+    winterSky(s, park.theme, light, t);
+    if (park.theme == 3 && sceneLights) {
+        hearthSmoke(s, t, light);
+        festivalSky(s, bulbs, t);
+    }
     if (active)
         playFrame(s, &park.actor, &park.game);
     else {
         if (park.theme == 3)
-            villageLife(s, &park.actor, t);
+            villageLife(s, &park.actor, t, light);
+        if (park.theme == 3 && sceneLights)
+            iceLights(s, bulbs, t);
         creatures(s, t, park.theme != 3);
         flakes7(s, t * .55f, .64f);
     }
@@ -148,9 +161,14 @@ static BOOL showPark(void) {
     return TRUE;
 }
 static void scenePulse(int force) {
+    if (park.previewUntil && (GetTickCount64() >= park.previewUntil || park.theme != 3 || park.game.mode ||
+                              !sceneLights || locked || wide || (snow.phase && snow.phase != 3))) {
+        park.previewUntil = 0;
+        force = 1;
+    }
     if (force)
         park.dirty = 1;
-    if (park.spot || park.game.mode) {
+    if (park.spot || park.game.mode || park.previewUntil) {
         if (scenery && IsWindowVisible(scenery))
             ShowWindow(scenery, SW_HIDE);
         if (!showPark())
@@ -162,8 +180,8 @@ static void scenePulse(int force) {
         cabinPulse(force);
     }
     // Keep the background still during focus. No extra timer when the grove is hidden.
-    int animate = park.spot && !park.game.mode && (!snow.phase || snow.phase == 3) && park.hwnd &&
-                  IsWindowVisible(park.hwnd);
+    int animate = (park.spot || park.previewUntil) && !park.game.mode && (!snow.phase || snow.phase == 3) &&
+                  park.hwnd && IsWindowVisible(park.hwnd);
     if (animate != park.animated) {
         if (animate)
             park.animated = !!SetTimer(panel, FOREST_FRAME, park.scene.size > 880 ? 125 : 83, NULL);
@@ -273,6 +291,10 @@ static void startOnScreen(int mode, HMONITOR monitor) {
     friends.partner = mate;
     park.guestCount = count;
     park.monitor = monitor;
+    if (park.previewUntil) {
+        park.previewUntil = 0;
+        park.dirty = 1;
+    }
     park.game = game;
     park.last = GetTickCount64();
     redrawFamily();
@@ -287,7 +309,7 @@ static void startOnScreen(int mode, HMONITOR monitor) {
 }
 static void startMatch(int mode) { startOnScreen(mode, park.game.mode ? park.monitor : focusMonitor()); }
 static void autoWalkPulse(void) {
-    if (!park.autoWalk || park.game.mode)
+    if (!park.autoWalk || park.game.mode || park.previewUntil)
         return;
     ULONGLONG now = GetTickCount64();
     if (snow.phase || tucked || !playAllowed()) {

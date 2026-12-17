@@ -130,5 +130,43 @@ test('native alarm follows the real deadline through pause, resume, demo, long b
   assert.deepEqual(deadline(rest, p, d, f.until), [3, 300000, 0])
   assert.deepEqual(deadline(rest, { ...p, auto: true }, d, f.until), [4, 300000, 0])
   assert.deepEqual(deadline(start(p, 10, true), p, d, 10), [1, 15000, 0])
-  assert.deepEqual([p.chime,p.bellVolume,p.card],[true,70,1])
+  assert.deepEqual([p.chime, p.bellVolume, p.card], [true, 70, 1])
+})
+
+import { extraRest } from '../src/clock.js'
+test('adding time preserves elapsed time and melting and invalidates the old deadline', () => {
+  const f = start(p, 0)
+  const a = advance(f, p, fresh, f.until, 'D')
+  const now = f.until + 40000
+  const r = advance(a.t, p, a.day, now, 'D').t
+  const e = extraRest(r, now)
+  assert.equal(e.left, r.left + 120000)
+  assert.equal(e.duration - e.left, 40000)
+  assert.equal(progress(e), progress(r))
+  assert.deepEqual(deadline(e, p, a.day, r.until), [3, 120000, 0])
+  assert.equal(advance(e, p, a.day, r.until, 'D').signal, undefined)
+  assert.equal(advance(e, p, a.day, e.until, 'D').signal, 'done')
+  assert.equal(extraRest(r, r.until), r)
+  assert.equal(extraRest(f, 1), f)
+  assert.equal(extraRest({ ...r, duration: 7200000 }, now).duration, 7200000)
+})
+test('snooze needs a completed break, never writes another round or enables auto-start', () => {
+  const auto = { ...p, auto: true }
+  for (const demo of [true, false]) {
+    const f = start(p, 0, demo)
+    const a = advance(f, p, { ...fresh, rounds: 3 }, f.until, 'D')
+    const b = advance(a.t, p, a.day, a.t.until, 'D')
+    const rest = extraRest(b.t, 1e7)
+    assert.equal(rest.long, !demo)
+    assert.equal(progress(rest), 0)
+    assert.deepEqual(deadline(rest, auto, b.day, 1e7), [3, 120000, 0])
+    const done = advance(rest, auto, b.day, rest.until, 'D')
+    assert.equal(done.t.phase, 'idle')
+    assert.equal(done.day.rounds, demo ? 3 : 4)
+    assert.equal(done.t.completedBreak.demo, demo)
+    const writing = advance(a.t, p, a.day, a.t.until, 'D', true).t
+    assert.equal(extraRest(writing, 1e7), writing)
+  }
+  assert.equal(extraRest(idle(), 0).phase, 'idle')
+  assert.equal(p.repeatBell, false)
 })

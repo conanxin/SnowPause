@@ -23,6 +23,7 @@ export const defaults = {
   lively: true,
   chime: true,
   bellVolume: 70,
+  repeatBell: false,
   card: 1,
   auto: false,
 }
@@ -69,7 +70,24 @@ export function advance(t, p, d, now, date = today(), writing = false) {
     return { t: stage('rest', duration, now, t.demo, big), day, signal: 'rest' }
   }
   if (writing) return { t: { ...t, left: 0, phase: 'holding' }, day, signal: 'done' }
-  return { t: !t.demo && p.auto ? start(p, now) : idle(), day, signal: 'done' }
+  // Only a naturally finished break can be resumed from a reminder.
+  const stopped = { ...idle(), completedBreak: { demo: t.demo, long: t.long } }
+  return { t: !t.demo && p.auto && !t.snooze ? start(p, now) : stopped, day, signal: 'done' }
+}
+export function extraRest(t, now) {
+  const add = 120000
+  if (t.phase === 'idle' && t.completedBreak) {
+    const { demo, long } = t.completedBreak
+    return { ...stage('rest', add, now, demo, long), snooze: true, melt: 0 }
+  }
+  if (t.phase !== 'rest' || now >= t.until || t.duration + add > 7200000) return t
+  return {
+    ...t,
+    duration: t.duration + add,
+    until: t.until + add,
+    left: t.until + add - now,
+    melt: t.melt ?? t.duration,
+  }
 }
 export function format(ms) {
   let total = Math.ceil(ms / 1000)
@@ -77,11 +95,12 @@ export function format(ms) {
 }
 export function progress(t) {
   if (!t.duration) return 0
-  return t.phase === 'rest'
-    ? Math.max(0, 1 - (1 - t.left / t.duration) * 1.5)
-    : t.phase === 'holding'
-      ? 0
-      : 1 - t.left / t.duration
+  // Extending a break does not restore already melted snow.
+  if (t.phase === 'rest') {
+    const melt = t.melt ?? t.duration
+    return melt ? Math.max(0, 1 - ((t.duration - t.left) / melt) * 1.5) : 0
+  }
+  return t.phase === 'holding' ? 0 : 1 - t.left / t.duration
 }
 
 // 0 follows local wall time. No geolocation or weather service is needed.
@@ -99,6 +118,6 @@ export function deadline(t, cfg, day, now) {
     const long = !t.demo && (day.rounds + 1) % 4 === 0
     return [long ? 2 : 1, ms, t.demo ? 0 : plan(cfg)[long ? 2 : 1]]
   }
-  if (t.phase === 'rest') return [!t.demo && cfg.auto ? 4 : 3, ms, 0]
+  if (t.phase === 'rest') return [!t.demo && !t.snooze && cfg.auto ? 4 : 3, ms, 0]
   return [0, 0, 0]
 }

@@ -26,6 +26,7 @@ import {
   defaults,
   daylight,
   deadline,
+  extraRest,
   advance,
   emptyDay,
   load,
@@ -142,6 +143,7 @@ export function App() {
   useEffect(() => {
     send(['deadline', ...deadline(t, { ...cfg, auto: cfg.auto && !writing }, day, now())].join(' '))
   }, [t.phase, t.until, day.date, writing && t.phase === 'rest'])
+  useEffect(() => send('repeatBell ' + Number(cfg.repeatBell)), [cfg.repeatBell])
   const change = (patch) => setCfg((old) => ({ ...old, ...patch }))
   const nav = (name) => {
     if (name === 'time') setDraft([...cfg.custom])
@@ -161,6 +163,14 @@ export function App() {
     prime()
     nav('')
     setT(start(cfg, now(), demo))
+  }
+  function extend(fromEnd = false) {
+    if (writing || (fromEnd ? !free : t.phase !== 'rest')) return
+    const extended = extraRest(t, now())
+    if (extended !== t) {
+      setT(extended)
+      if (fromEnd) nav('')
+    }
   }
   function finish() {
     send('clearAlert')
@@ -230,6 +240,17 @@ export function App() {
       if (writing) closeWriting()
       else if (panel) nav('')
       else hide()
+    }
+    if (k === 'cardAdd' || k === 'cardSnooze') {
+      extend(k === 'cardSnooze')
+      return
+    }
+    if (k === 'cardStart') {
+      if (!writing && free && t.completedBreak) {
+        begin(t.completedBreak.demo)
+        send('startedFromCard')
+      }
+      return
     }
     if (k === 'toggle' && writing) {
       open()
@@ -303,6 +324,9 @@ export function App() {
         silent ? 3 : cfg.zone,
         Math.ceil(t.left / 1000),
         cfg.contrast,
+        Number(t.demo || !!t.completedBreak?.demo),
+        Number(!!t.snooze),
+        Number(t.phase === 'rest' && t.duration <= 7080000),
       ].join(' '),
     )
     document.title = free
@@ -458,6 +482,16 @@ export function App() {
                     {action}
                   </button>
                 )}
+                {t.phase === 'rest' && (
+                  <button
+                    className="end addRest"
+                    onClick={() => extend()}
+                    disabled={t.duration > 7080000}
+                    title={t.duration > 7080000 ? '本次休息已达上限' : '把这一段休息延长两分钟'}
+                  >
+                    <Plus weight="bold" />2 分钟
+                  </button>
+                )}
                 {!free && (
                   <button className="end" onClick={finish}>
                     {rest ? <Check /> : <Stop weight="fill" />}
@@ -593,6 +627,7 @@ export function App() {
                     change={change}
                     match={match}
                     friends={friends}
+                    rounds={Math.min(8, day.rounds)}
                     blocked={blocked}
                     send={send}
                     canPlay={free || t.phase === 'rest'}
@@ -967,11 +1002,19 @@ export function App() {
                             />
                             <span>{cfg.bellVolume}%</span>
                           </label>
+                          {cfg.card === 1 && cfg.chime && (
+                            <Toggle
+                              checked={cfg.repeatBell}
+                              onChange={(repeatBell) => change({ repeatBell })}
+                            >
+                              未确认时，30 秒后再响一次
+                            </Toggle>
+                          )}
                           <p className={cfg.chime || cfg.card ? '' : 'alarmWarning'}>
                             {!cfg.chime && !cfg.card
                               ? '提醒已全部关闭。测试时仍会展示一张示例卡。'
                               : cfg.card
-                                ? '专注和休息结束时提醒，收进托盘后也有效。'
+                                ? '收进托盘也会提醒。卡片上可延长休息或开始下一轮。'
                                 : '只播放轻铃。测试时会额外展示一张示例卡。'}
                           </p>
                         </>
@@ -1010,7 +1053,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.9.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.10.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

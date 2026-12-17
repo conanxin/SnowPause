@@ -113,3 +113,57 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
         }
     }
 }
+
+// One ice lantern per completed session, filling the two sides of the snowy path.
+static void iceLights(Art *c, int count, float t) {
+    for (int i = 0; i < count && i < 8; i++) {
+        int side = (i % 2) ? 1 : -1;
+        int pair = i / 2;
+        float x = 360 + side * (155 - 39 * pair);
+        float y = 220 + pair * (8 - pair * .92f);
+        float flicker = .5f + .23f * sinf(4.7f * t + i) + .2f * sinf(6.4f * t + 2 * i);
+        unsigned rim = pair % 2 ? 0xe2b8fb : 0x9cdfff;
+        oval(c, x, y + 1, 17, 3.6f, 0x6a8fbd, 0x6384ae, .56f);
+        oval(c, x, y + 1, 13, 2.9f, 0xffd182, 0xffbc82, .82f);
+        glow(c, x, y - 8, 19 + 3 * flicker, 0xffb356);
+        // A translucent, bevelled cup, wax, a warm flame and a snow rim.
+        stroke(c, x, y - 6, x, y - 11, 7.8f, 0x49789b);
+        stroke(c, x, y - 6, x, y - 11, 6.6f, rim);
+        stroke(c, x, y - 6, x, y - 11, 5, 0xffac4b);
+        oval(c, x, y - 6, 4.4f, 3.5f, 0xffffbb, 0xff8b35, 1);
+        oval(c, x + .75f * sinf(5 * t + i), y - 10, 2.1f, 2 + 2.2f * flicker, 0xffffff, 0xfff7a4, 1);
+        stroke(c, x - 5, y - 11, x - 5, y - 6, .85f, 0xf8ffff);
+        oval(c, x, y - 15, 7.3f, 2.55f, 0xfffdfb, rim, 1);
+        oval(c, x, y - 15, 4.25f, 1.1f, 0xffedbe, 0xe5a485, 1);
+        oval(c, x, y, 8.1f, 1.9f, 0xfffded, 0xd6edff, .91f);
+    }
+}
+// The preview has its own clock. It cannot alter the local history.
+static int previewLights(float seconds) { return (int)fminf(8, 1 + floorf(fmaxf(0, seconds) * 1.55f)); }
+static void festivalSky(Art *c, int count, float t) {
+    if (count >= 8) {
+        for (int i = 0; i < 141; i++) {
+            float u = i / 140.f, x = 172 + u * 380;
+            float f = sinf(3.141593f * u);
+            float v = .5f + .5f * sinf(32 * u - t * .93f + cosf(14 * u + t * .35f));
+            float y = 44 + 12 * sinf(7 * u + t * .39f) + 6 * sinf(16 * u + t * .55f);
+            unsigned hue = mixRGB(0x6bffdb, 0xaf98ff, .5f + .5f * cosf(9 * u + .43f * t));
+            oval(c, x, y - 3, 2.9f, 10 + v * 12, hue, 0x7ab5fe, f * (.16f + .18f * v));
+            oval(c, x, y + 6, 3.3f, 2.1f, 0xd6ffff, hue, f * (.18f + .32f * v));
+        }
+    }
+    if (count >= 4) {
+        float p = fmodf(t + 1.6f, 5.8f) / 1.5f;
+        if (p >= 1)
+            return;
+        float x = 514 - 173 * p, y = 23 + 43 * p + 7 * p * p, a = ease(7 * p) * ease(5 * (1 - p));
+        for (int j = 1; j < 40; j++) {
+            float q = j / 40.f;
+            oval(c, x + j * 1.48f, y - j * (.38f + .10f * p), 1.6f, 1.3f - q, 0xfffbee, 0xffda87,
+                 a * (1 - q) * .78f);
+        }
+        glow(c, x, y, 11 * a + .2f, 0xffcc61);
+        oval(c, x, y, 1.6f, 6, 0xfffef9, 0xffdf81, a);
+        oval(c, x, y, 5, 1.25f, 0xffffff, 0xffe486, a);
+    }
+}

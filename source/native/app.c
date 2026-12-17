@@ -1,4 +1,4 @@
-// SnowPause 0.9.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.10.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -77,6 +77,7 @@ static void resizePanel(BOOL initial) {
     SetWindowPos(panel, NULL, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
     syncBounds();
 }
+static void avoidPanel(void);
 static void showPanel(BOOL on) {
     if (!on && !hasTray) {
         ShowWindow(panel, SW_MINIMIZE);
@@ -86,6 +87,7 @@ static void showPanel(BOOL on) {
         ICoreWebView2Controller_put_IsVisible(control, on);
     ShowWindow(panel, on ? SW_RESTORE : SW_HIDE);
     if (on) {
+        avoidPanel();
         SetForegroundWindow(panel);
         syncBounds();
         if (control)
@@ -194,6 +196,13 @@ static void menu(void) {
 static void command(LPCWSTR msg) {
     if (reminderCommand(msg))
         return;
+    if (!wcscmp(msg, L"lanterns")) {
+        if (park.theme == 3 && !park.game.mode && sceneLights && playAllowed()) {
+            park.previewUntil = GetTickCount64() + 10000;
+            scenePulse(1);
+        }
+        return;
+    }
     int theme, spot, autoRest, action;
     if (swscanf(msg, L"wander %d", &action) == 1) {
         if (!!action != park.autoWalk) {
@@ -274,12 +283,15 @@ static void command(LPCWSTR msg) {
             buddyAction(op, val);
         return;
     }
-    int ph, lev, sty, zone, left, contrast = 1;
-    if (swscanf(msg, L"state %d %d %d %d %d %d", &ph, &lev, &sty, &zone, &left, &contrast) >= 5) {
+    int ph, lev, sty, zone, left, contrast = 1, demo = 0, snooze = 0, canAdd = 1;
+    if (swscanf(msg, L"state %d %d %d %d %d %d %d %d %d", &ph, &lev, &sty, &zone, &left, &contrast, &demo,
+                &snooze, &canAdd) >= 5) {
         if (contrast < 0 || contrast > 2 || ph < 0 || ph > 4 || lev < 0 || lev > 10000 || sty < 0 ||
             sty > 4 || zone < 0 || zone > 3 || left < 0 || left > 7200)
             return;
-        int prev = snow.phase, oldMode = snow.mode;
+        int prev = snow.phase, oldMode = snow.mode, seconds = remaining;
+        reminder.demo = !!demo;
+        reminder.canAdd = !!canAdd;
         if (ph == 1 && prev != 1 && prev != 2)
             resetWeather();
         snow.contrast = contrast;
@@ -288,11 +300,14 @@ static void command(LPCWSTR msg) {
         snow.style = sty;
         snow.mode = zone;
         remaining = left;
+        refreshCard(prev, seconds);
         if (ph != prev) {
-            endMatch();
+            // A short rest can end before the 32.8 s outing. Let it finish while idle.
+            if (!(prev == 3 && ph == 0 && park.game.mode == WALK))
+                endMatch();
             park.nextWalk = GetTickCount64() + 30000;
             scenePulse(1);
-            if (ph == 3 && park.autoRest && !tucked && playAllowed())
+            if (ph == 3 && !snooze && park.autoRest && !tucked && playAllowed())
                 startMatch(1 + (park.which++ % 3));
         }
         if (ph != prev || oldMode != zone || !lev)
@@ -321,6 +336,8 @@ static void command(LPCWSTR msg) {
             if (next)
                 GetWindowRect(panel, &beforeWriting);
             wide = next;
+            if (reminder.shown)
+                InvalidateRect(reminder.window, NULL, FALSE);
             if (wide)
                 endMatch();
             if (!wide && MonitorFromRect(&beforeWriting, MONITOR_DEFAULTTONULL)) {
@@ -435,6 +452,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     }
     switch (m) {
     case WM_SIZE:
+        avoidPanel();
         syncBounds();
         return 0;
     case WM_MOVE:
@@ -453,6 +471,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         return 0;
     }
     case WM_EXITSIZEMOVE:
+        avoidPanel();
         if (displayReady && screenMode) {
             schedule();
             scenePulse(1);
@@ -481,6 +500,8 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_TIMER:
         if (a == ALARM_TIMER || a == HEARTBEAT)
             checkAlarm();
+        if (a == HEARTBEAT)
+            repeatOnce(GetTickCount64());
         if (a == CARD_TIMER)
             dismissCard();
         if (a == HEARTBEAT && reminder.pending)
@@ -488,7 +509,9 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == PARK_FRAME)
             matchFrame();
         if (a == FOREST_FRAME && park.animated && !park.game.mode) {
-            if (!showPark()) {
+            if (park.previewUntil && GetTickCount64() >= park.previewUntil)
+                scenePulse(1);
+            else if (!showPark()) {
                 hidePark();
                 KillTimer(panel, FOREST_FRAME);
                 park.animated = 0;

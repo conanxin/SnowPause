@@ -10,18 +10,22 @@ int main(int argc, char **argv) {
     Outing o = {
         .mode = mode, .age = time, .path = time, .lastAction = -10, .guest = {{3, 0, 0, 0}, {3, 1, 0, 0}}};
     int light = argc > 4 ? atoi(argv[4]) : 3;
-    grove(&scene, theme, light, 1, 0);
+    int rounds = argc > 5 ? atoi(argv[5]) : 0;
+    grove(&scene, theme, light, 1, rounds);
     if (theme == 3)
         winterHomes(&scene, 1, light);
     winterSky(&scene, theme, light, time);
     if (theme == 3)
         hearthSmoke(&scene, time, light);
+    if (theme == 3)
+        festivalSky(&scene, rounds, time);
     if (mode)
         playFrame(&scene, &actor, &o);
     else {
         if (theme == 3) {
             Guest homes[4] = {{3, 0, 0, 0}, {2, 2, 2, 0}, {3, 1, 3, 0}, {3, 2, 1, 2}};
             residents(&scene, &actor, homes, 0, 3, 1, light, time);
+            iceLights(&scene, rounds, time);
         }
         creatures(&scene, time, theme != 3);
     }

@@ -44,7 +44,7 @@ const tips = [
   '添柴时，看看火星升起后松鼠的反应。',
 ]
 
-export function Playground({ cfg, change, match, friends, send, blocked, canPlay, Toggle }) {
+export function Playground({ cfg, change, match, friends, rounds, send, blocked, canPlay, Toggle }) {
   const [mode, left, score, ready, guests, last, completed, step = 0, wood = 0, burned = 0, extra = 0] =
     match
   const [first, second, together] = friends
@@ -88,7 +88,23 @@ export function Playground({ cfg, change, match, friends, send, blocked, canPlay
                 ? places[cfg.forest] + ' · 桌面进行中'
                 : '场景预览'}
           </span>
-          <span>{mode ? (left / 10).toFixed(1) + ' 秒' : places[cfg.forest]}</span>
+          <span>
+            {mode ? (
+              (left / 10).toFixed(1) + ' 秒'
+            ) : cfg.forest === 3 ? (
+              <button
+                className="festival"
+                disabled={!canPlay || !cfg.lights}
+                aria-label="预览冰灯"
+                title="在桌面预览全部冰灯 10 秒，不改变专注记录"
+                onClick={() => send('lanterns')}
+              >
+                <Fire size={13} weight="fill" /> {cfg.lights ? '今日 ' + rounds + '/8 · 试灯' : '冰灯已关'}
+              </button>
+            ) : (
+              places[cfg.forest]
+            )}
+          </span>
         </div>
         {trail ? (
           <div className="walkProgress" aria-label={'漫游进度 · ' + stages[step]} role="img">
@@ -219,11 +235,13 @@ export function Playground({ cfg, change, match, friends, send, blocked, canPlay
         {trail
           ? tips[step]
           : cfg.forest === 3 && !mode
-            ? !cfg.groveSpot
-              ? '选择常驻村庄的位置，看雪人出门、相聚和回家。'
-              : together
-                ? '雪人 ' + first + ' 和 ' + second + ' · 已结伴漫游 ' + together + ' 次'
-                : '白天出门，晨昏在家门口散步，夜里回屋。'
+            ? !cfg.lights
+              ? '到「布置冬景」打开灯光与炊烟，就可以点亮冰灯。'
+              : !cfg.groveSpot
+                ? '每完成一轮点一盏冰灯。选下方位置让村庄常驻。'
+                : together
+                  ? '雪人 ' + first + ' 和 ' + second + ' · 已结伴漫游 ' + together + ' 次'
+                  : '每轮点一盏灯，四盏有流星，八盏有极光。'
             : cfg.autoWalk
               ? '待机 30 秒后出发。结束后间隔 2 分钟再出发。'
               : cfg.groveSpot

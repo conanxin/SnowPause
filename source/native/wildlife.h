@@ -105,7 +105,7 @@ static float hop8(float n) {
     float v = n - floorf(n);
     return 4 * v * (1 - v);
 }
-static void visitors(Art *c, float t, int open, float nod, float bounce, float spark) {
+static void visitors(Art *c, float t, int open, int path, float nod, float bounce, float spark) {
     // Wider walks on an empty stage. The three visitors stay off the fire pit.
     float cycle = fmodf(t, 20.f), u = ease((cycle - 1) / 5) - ease((cycle - 11) / 6);
     float distance = open ? 128 : 43;
@@ -117,8 +117,10 @@ static void visitors(Art *c, float t, int open, float nod, float bounce, float s
              8 * hop8(4 * v) + 12 * spark);
     float b = fmodf(t + 2, 15), s = ease(b / 3.6f) - ease((b - 8) / 3.9f),
           x = (open ? 461 : 506) - (open ? 178 : 66) * s;
-    float jump = hop8(5 * s);
+    if (path)
+        x = 374 - 28 * s;
+    float jump = hop8((path ? 2 : 5) * s);
     oval(c, x, 243, 13 - 4 * jump - 3 * bounce, 2.5f, 0x567795, 0x627492, .36f);
     rabbit7(c, x, 242 - 13 * jump - 17 * bounce, b > 8 ? 1 : -1, 1.06f);
 }
-static void creatures(Art *c, float t, int open) { visitors(c, t, open, 0, 0, 0); }
+static void creatures(Art *c, float t, int open) { visitors(c, t, open, !open, 0, 0, 0); }

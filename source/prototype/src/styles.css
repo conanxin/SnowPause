@@ -1516,3 +1516,29 @@ aside button {
   padding: 0 2px;
   min-width: 0;
 }
+.primary .addRest {
+  width: 25%;
+  background: #dff2ef;
+  color: #13655e;
+  gap: 3px;
+  white-space: nowrap;
+}
+.primary .addRest + .end {
+  width: 27%;
+}
+.gameTop .festival {
+  background: #163259;
+  color: #ffebb1;
+  border: 1px solid #ffdd9d63;
+  border-radius: 13px;
+  height: 25px;
+  padding: 0 10px;
+  margin: -3px -5px 0 0;
+  font-size: 12px;
+  gap: 4px;
+  pointer-events: auto;
+}
+.gameTop .festival:hover:not(:disabled) {
+  color: #172d48;
+  background: #ffdf95;
+}

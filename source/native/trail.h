@@ -212,5 +212,5 @@ static void playFrame(Art *c, Art *actor, const Outing *o) {
         }
     }
     float spark = o->mode == WALK ? lastLanding(o) : o->mode == 3 ? o->lastAction : -10;
-    visitors(c, o->age, 0, nod, bounce, arc7(clamp01((o->age - spark - .12f) / .56f)));
+    visitors(c, o->age, 0, 0, nod, bounce, arc7(clamp01((o->age - spark - .12f) / .56f)));
 }

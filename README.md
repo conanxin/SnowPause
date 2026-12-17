@@ -9,6 +9,23 @@
 <img src="docs/dusk.png" width="390" alt="晨昏光线下的主面板">
 </p>
 
+## v0.10.0 · 休息快捷操作与村庄冰灯
+
+收进托盘，完成一轮专注。提醒卡上能看见休息倒计时。点 **森林漫游** 和雪人一起出发，或点 **多休 2 分** 把两分钟加到剩余时间上。休息结束后可以直接 **开始下一轮**，也能 **再休 2 分**。
+
+<p>
+<img src="docs/break-actions.png" width="360" alt="专注完成，提醒卡显示休息倒计时、森林漫游和多休两分钟">
+<img src="docs/next-actions.png" width="360" alt="休息结束，可以开始下一轮或再休两分钟">
+</p>
+
+容易错过第一声铃？在 **声音与提醒** 中把提醒卡设为「等我确认」，打开轻铃，再选「未确认时，30 秒后再响一次」。补响默认关闭，确认或操作后取消。
+
+**玩雪 → 冬日村庄 → 试灯** 可以看 10 秒的村庄夜景，无需先完成专注。选好常驻位置，每完成一轮正式专注，小径上会亮起一盏冰灯。四盏时有流星，八盏时有极光。第二天重新点亮。
+
+<img src="docs/lanterns.png" width="720" alt="渲染器展示同一座村庄在一轮、四轮和八轮后的灯光。三种时段仅为示意，实际光线沿用布置冬景的选择。">
+
+[实机测试及补响说明](docs/DEVELOPMENT.md) · [查看本版改动](https://github.com/conanxin/SnowPause/compare/v0.9.0...v0.10.0)
+
 ## v0.9.0 · 到点提醒与冬日村庄
 
 **先听一听。** 在主面板点 **声音与提醒 → 测试提醒**。专注结束响起三个上行音，休息结束时换成下行音。铃声与环境音分开调节。点「知道了」收起卡片，点「打开雪间」恢复主面板。
@@ -168,7 +185,7 @@
 
 ## 开发
 
-[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.8.0 至 v0.9.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.8.0...v0.9.0)
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.9.0 至 v0.10.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.9.0...v0.10.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 
