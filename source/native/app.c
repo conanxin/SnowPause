@@ -1,4 +1,4 @@
-// SnowPause 0.7.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.8.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -138,6 +138,8 @@ static void menu(void) {
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
     AppendMenuW(m, MF_STRING, 12, L"雪人乐园…");
+    if (!snow.phase || snow.phase == 3)
+        AppendMenuW(m, MF_STRING, 14, L"开始森林漫游");
     if (park.game.mode)
         AppendMenuW(m, MF_STRING, 13, L"结束玩雪");
     AppendMenuW(m, MF_STRING, 8, tucked ? L"显示全部雪人" : L"收起全部雪人");
@@ -178,6 +180,11 @@ static void menu(void) {
         showPanel(TRUE);
         post(L"park");
     }
+    if (id == 14) {
+        startMatch(WALK);
+        showPanel(TRUE);
+        post(L"park");
+    }
     if (id == 13)
         endMatch();
     if (id == 5)
@@ -185,6 +192,21 @@ static void menu(void) {
 }
 static void command(LPCWSTR msg) {
     int theme, spot, autoRest, action;
+    if (swscanf(msg, L"wander %d", &action) == 1) {
+        if (!!action != park.autoWalk) {
+            park.autoWalk = !!action;
+            park.nextWalk = GetTickCount64() + 30000;
+            if (!park.autoWalk && park.autoStarted)
+                endMatch();
+        }
+        return;
+    }
+    if (swscanf(msg, L"trail %d", &action) == 1) {
+        matchFrame();
+        if (assist(&park.game, action))
+            matchReport(1);
+        return;
+    }
     if (swscanf(msg, L"park %d %d %d", &theme, &spot, &autoRest) == 3) {
         if (theme < 0 || theme > 2 || spot < 0 || spot > 2)
             return;
@@ -197,6 +219,8 @@ static void command(LPCWSTR msg) {
     if (swscanf(msg, L"activity %d", &action) == 1) {
         if (action == 0)
             endMatch();
+        else if (action == 5)
+            startMatch(WALK);
         else if (action == 4) {
             matchFrame();
             if (join7(&park.game))
@@ -263,6 +287,8 @@ static void command(LPCWSTR msg) {
         remaining = left;
         if (ph != prev) {
             endMatch();
+            park.nextWalk = GetTickCount64() + 30000;
+            scenePulse(1);
             if (ph == 3 && park.autoRest && !tucked && playAllowed())
                 startMatch(1 + (park.which++ % 3));
         }
@@ -457,6 +483,13 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_TIMER:
         if (a == PARK_FRAME)
             matchFrame();
+        if (a == FOREST_FRAME && park.animated && !park.game.mode) {
+            if (!showPark()) {
+                hidePark();
+                KillTimer(panel, FOREST_FRAME);
+                park.animated = 0;
+            }
+        }
         if (a == BUDDY_FRAME)
             buddyFrame();
         if (a == GAZE_FRAME)
@@ -466,6 +499,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
                 redrawFamily();
             if (screenMode == 1 && snow.phase && focusMonitor() != lastFocus)
                 schedule();
+            autoWalkPulse();
             buddyPulse();
             lookAround();
             scenePulse(0);
@@ -481,6 +515,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == WTS_SESSION_LOCK) {
             locked = TRUE;
             endMatch();
+            autoWalkPulse();
             buddyPulse();
             scenePulse(1);
             post(L"suspend");
@@ -488,6 +523,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         }
         if (a == WTS_SESSION_UNLOCK) {
             locked = FALSE;
+            autoWalkPulse();
             buddyPulse();
             scenePulse(1);
             schedule();
@@ -526,6 +562,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         KillTimer(w, BUDDY_FRAME);
         KillTimer(w, GAZE_FRAME);
         KillTimer(w, PARK_FRAME);
+        KillTimer(w, FOREST_FRAME);
         freePark();
         if (park.hwnd)
             DestroyWindow(park.hwnd);

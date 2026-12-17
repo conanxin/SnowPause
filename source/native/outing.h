@@ -2,8 +2,10 @@
 // controls live in the panel, so every desktop pixel remains click-through.
 #include "play.h"
 #define PARK_FRAME 79
+#define FOREST_FRAME 80
 static struct {
     HWND hwnd;
+    HMONITOR monitor;
     HDC dc;
     HBITMAP bmp;
     HGDIOBJ old;
@@ -11,7 +13,8 @@ static struct {
     uint32_t *backdrop;
     Outing game;
     int theme, spot, autoRest, which, lastTenth, guestCount, dirty;
-    ULONGLONG last;
+    ULONGLONG last, nextWalk;
+    int autoWalk, autoStarted, animated;
 } park;
 static void freePark(void) {
     if (park.dc && park.old)
@@ -57,9 +60,24 @@ static void matchReport(int force) {
         return;
     park.lastTenth = left;
     int primed = g->mode == 1 && armed7(g, target7(g));
+    int step = chapter(g), done = g->mode == 1 && target7(g) >= 6;
+    if (step) {
+        if (step == MEET)
+            primed = g->waved;
+        if (step == INVITE || step == VOLLEY) {
+            int next = trailTarget(g);
+            primed = armed7(g, next);
+            done = next >= 2;
+        }
+        if (step == GATHER)
+            done = g->extra >= 3;
+        if (step == WARM)
+            done = firewood(g) <= 0 || g->age + LOG_FLIGHT > WALK_END;
+    }
     wchar_t msg[100];
-    swprintf(msg, 100, L"match %d %d %d %d %d %d", g->mode, left, g->mode == 1 ? g->catches : g->boostCount,
-             primed, park.guestCount, g->mode == 1 && target7(g) >= 6);
+    swprintf(msg, 100, L"match %d %d %d %d %d %d 0 %d %d %d %d", g->mode, left,
+             g->mode == 1 || step ? g->catches : g->boostCount, primed, park.guestCount, done, step,
+             step ? firewood(g) : 0, g->burned, g->extra);
     post(msg);
 }
 static void hidePark(void) {
@@ -67,9 +85,9 @@ static void hidePark(void) {
         ShowWindow(park.hwnd, SW_HIDE);
 }
 static BOOL showPark(void) {
-    if (!park.hwnd || wide || locked || inFullScreen())
+    HMONITOR mon = park.game.mode ? park.monitor : focusMonitor();
+    if (!park.hwnd || wide || locked || fullOn(mon))
         return FALSE;
-    HMONITOR mon = focusMonitor();
     RECT area, r, intersection;
     if (!workArea(mon, &area))
         return FALSE;
@@ -104,10 +122,15 @@ static BOOL showPark(void) {
         park.dirty = 0;
     }
     memcpy(s->px, park.backdrop, (size_t)n * s->rows * 4);
+    int moving = !snow.phase || snow.phase == 3;
+    float t = active ? park.game.age : moving ? (GetTickCount64() % 3600000) * .001f : 6.5f;
+    winterSky(s, park.theme, illumination, t);
     if (active)
         playFrame(s, &park.actor, &park.game);
-    else
-        flakes7(s, 0, .65f + .1f * sinf((GetTickCount64() % 600000) * .0006283185f));
+    else {
+        creatures(s, t, 1);
+        flakes7(s, t * .55f, .64f);
+    }
     SIZE size = {n, s->rows};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     if (!UpdateLayeredWindow(park.hwnd, NULL, &pos, &size, park.dc, &zero, 0, &blend, ULW_ALPHA))
@@ -131,6 +154,17 @@ static void scenePulse(int force) {
             freePark();
         cabinPulse(force);
     }
+    // Keep the background still during focus. No extra timer when the grove is hidden.
+    int animate = park.spot && !park.game.mode && (!snow.phase || snow.phase == 3) && park.hwnd &&
+                  IsWindowVisible(park.hwnd);
+    if (animate != park.animated) {
+        if (animate)
+            park.animated = !!SetTimer(panel, FOREST_FRAME, park.scene.size > 880 ? 125 : 83, NULL);
+        else {
+            KillTimer(panel, FOREST_FRAME);
+            park.animated = 0;
+        }
+    }
 }
 static void endMatch(void) {
     if (!park.game.mode)
@@ -139,11 +173,14 @@ static void endMatch(void) {
     Outing *g = &park.game;
     int finished = elapsed7(g) >= duration7(g->mode) ? g->mode : 0;
     g->mode = 0;
+    park.autoStarted = 0;
+    park.nextWalk = GetTickCount64() + 120000;
     onStage = 0;
     if (finished) {
         wchar_t msg[90];
-        swprintf(msg, 90, L"match 0 0 %d 0 %d 0 %d", finished == 1 ? g->catches : g->boostCount,
-                 park.guestCount, finished);
+        swprintf(msg, 90, L"match 0 0 %d 0 %d 0 %d 0 0 %d %d",
+                 finished == 1 || finished == WALK ? g->catches : g->boostCount, park.guestCount, finished,
+                 g->burned, g->extra);
         park.lastTenth = 0;
         post(msg);
     } else
@@ -151,9 +188,10 @@ static void endMatch(void) {
     scenePulse(1);
     redrawFamily();
 }
-static int playAllowed(void) {
-    return !wide && !locked && (!snow.phase || snow.phase == 3) && !inFullScreen();
+static int allowedOn(HMONITOR monitor) {
+    return !wide && !locked && (!snow.phase || snow.phase == 3) && !fullOn(monitor);
 }
+static int playAllowed(void) { return allowedOn(focusMonitor()); }
 static void matchFrame(void) {
     Outing *g = &park.game;
     if (!g->mode)
@@ -161,14 +199,15 @@ static void matchFrame(void) {
     ULONGLONG now = GetTickCount64();
     tick7(g, (now - park.last) * .001f);
     park.last = now;
-    if (!playAllowed() || elapsed7(g) >= duration7(g->mode) || !showPark()) {
+    if (!allowedOn(park.monitor) || elapsed7(g) >= duration7(g->mode) || !showPark()) {
         endMatch();
         return;
     }
     matchReport(0);
 }
-static void startMatch(int mode) {
-    if (!playAllowed() || mode < 1 || mode > 3 || !park.hwnd) {
+// The selected snowman leads. Invite the nearest finished neighbour in the same work area.
+static void startOnScreen(int mode, HMONITOR monitor) {
+    if (!allowedOn(monitor) || mode < 1 || mode > WALK || !park.hwnd) {
         post(L"parkBlocked");
         return;
     }
@@ -178,24 +217,51 @@ static void startMatch(int mode) {
             return;
         }
     Outing game = {.mode = mode, .lastAction = -10, .guest = {{3, 0, 0, 0}, {3, 1, 0, 0}}};
-    int count = 0;
+    int count = 0, lead = -1, mate = -1;
+    long long best = 0;
     onStage = 0;
     for (int j = 0; j < BUDDY_COUNT && !tucked; j++) {
         int i = (j + selected) % BUDDY_COUNT;
         Buddy *p = &family[i];
-        if (!p->stage || p->fallen || buddyScreen(p) != focusMonitor())
+        if (!p->stage || p->fallen || buddyScreen(p) != monitor)
             continue;
-        if (p->stage == p->parts && count < 2)
-            game.guest[count++] = (Guest){p->parts, p->look, p->art.scarf, p->art.face};
+        if (p->stage == p->parts) {
+            if (lead < 0)
+                lead = i;
+            else {
+                Buddy *first = &family[lead];
+                // Compare centres, even for neighbours with different zoom factors.
+                long long dr = (p->art.size - first->art.size) / 2;
+                long long dx = (long long)p->x - first->x + dr, dy = (long long)p->y - first->y + dr;
+                long long distance = dx * dx + dy * dy;
+                if (mate < 0 || distance < best) {
+                    best = distance;
+                    mate = i;
+                }
+            }
+        }
         // Hide the independent windows on this screen only for the outing.
         onStage |= 1 << i;
         stopWalk(p);
         p->response = 0;
         p->nextWalk = GetTickCount64() + 24000;
     }
+    for (int k = 0; k < 2; k++) {
+        int slot = k ? mate : lead;
+        if (slot < 0)
+            break;
+        Buddy *p = &family[slot];
+        game.guest[count++] = (Guest){p->parts, p->look, p->art.scarf, p->art.face};
+    }
     if (count == 1 && game.guest[0].look == 1)
         game.guest[1].look = 2;
+    if (park.animated) {
+        KillTimer(panel, FOREST_FRAME);
+        park.animated = 0;
+    }
+    park.autoStarted = 0;
     park.guestCount = count;
+    park.monitor = monitor;
     park.game = game;
     park.last = GetTickCount64();
     redrawFamily();
@@ -207,6 +273,24 @@ static void startMatch(int mode) {
         return;
     }
     matchReport(1);
+}
+static void startMatch(int mode) { startOnScreen(mode, park.game.mode ? park.monitor : focusMonitor()); }
+static void autoWalkPulse(void) {
+    if (!park.autoWalk || park.game.mode)
+        return;
+    ULONGLONG now = GetTickCount64();
+    if (snow.phase || tucked || !playAllowed()) {
+        park.nextWalk = max(park.nextWalk, now + 30000);
+        return;
+    }
+    if (now < park.nextWalk)
+        return;
+    for (int i = 0; i < BUDDY_COUNT; i++)
+        if (family[i].held || family[i].fallen || family[i].walking)
+            return;
+    startMatch(WALK);
+    park.autoStarted = park.game.mode == WALK;
+    park.nextWalk = now + 120000;
 }
 static void makePark(void) {
     WNDCLASSW wc = {0};

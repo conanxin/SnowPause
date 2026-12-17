@@ -44,6 +44,12 @@
 
 [查看 Windows 录屏](play.gif) · [实测记录](DEVELOPMENT.md)
 
+## 0.8.0 的森林漫游
+
+在 Windows 版的三个独立活动之外加入连续的森林漫游。它会选择同屏的伙伴，自动进行邀约、接力投球、收集木柴和围炉。用户可以在五个阶段加入，也可以看完整段。动物活动会随常驻森林显示，进入专注后静止。
+
+[查看 Windows 实机录屏](winter-walk.gif) · [开发与实测](DEVELOPMENT.md)
+
 ## 参照资料
 
 - [原版功能说明](https://github.com/esthersjw/snow-focus/blob/v0.7.1/README.md) 与 [版本记录](https://github.com/esthersjw/snow-focus/releases)

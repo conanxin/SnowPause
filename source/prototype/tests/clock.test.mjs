@@ -112,4 +112,5 @@ test('light follows the local clock, with a manual override and conservative def
   for (let hour = 0; hour < 24; hour++)
     for (const fixed of [1, 2, 3]) assert.equal(daylight(fixed, hour), fixed)
   assert.deepEqual([p.screens, p.sky, p.roam], [0, 0, false])
+  assert.deepEqual([p.autoWalk, p.autoPlay, p.groveSpot], [false, false, 0])
 })

@@ -46,7 +46,6 @@ static void lantern7(Art *c, float x, float y, float s, int lit) {
     oval(c, x + 1, y, 8 * s, 3 * s, 0xffffff, 0x90b7de, 1);
 }
 static void rabbit7(Art *c, float x, float y, int d, float k) {
-    oval(c, x, y, k * 16, k * 3, 0x4771a1, 0x35588f, .42f);
     oval(c, x - 9 * d * k, y - 4 * k, k * 4, k * 4, 0xffffff, 0xb3cfea, 1);
     oval(c, x, y - 7 * k, k * 10, k * 8, 0xfefeff, 0x91b7d8, 1);
     for (int n = 0; n < 2; n++) {
@@ -159,7 +158,6 @@ static void grove(Art *c, int theme, int light, int lit, int rounds) {
         lantern7(c, o + dir * 149, 224, .88f, lit);
         oval(c, o + dir * 98, 227, 72, 7, 0xffffff, shade, .94f);
     }
-    rabbit7(c, 552, 231, -1, .81f);
     for (int i = 0; i < rounds * 2 && i < 16; i++)
         oval(c, 297 + i * 8.4f, 234 + i * .78f + (i % 2) * 3, 2.7f, 1.35f, 0x7396bb, 0xb2c7e4, .9f);
 }

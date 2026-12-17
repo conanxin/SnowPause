@@ -22,6 +22,7 @@ static int onStage;
 static HWND parkWindow;
 static void endMatch(void);
 static void startMatch(int mode);
+static void startOnScreen(int mode, HMONITOR monitor);
 static int selected, tucked, lively = 1, roam;
 static HMONITOR buddyScreen(Buddy *p) {
     int radius = p->art.size ? p->art.size / 2 : 90;
@@ -515,6 +516,7 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
             AppendMenuW(menu, MF_STRING, 21, L"打雪仗");
             AppendMenuW(menu, MF_STRING, 22, L"滚雪球");
             AppendMenuW(menu, MF_STRING, 23, L"围炉取暖");
+            AppendMenuW(menu, MF_STRING, 24, L"森林漫游");
         }
         AppendMenuW(menu, MF_STRING, 3, L"换一身");
         AppendMenuW(menu, MF_STRING, 8, L"放大");
@@ -526,8 +528,8 @@ static LRESULT CALLBACK buddyProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         int k = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, p.x, p.y, 0, w, NULL);
         DestroyMenu(menu);
         PostMessageW(w, WM_NULL, 0, 0);
-        if (k >= 21 && k <= 23) {
-            startMatch(k - 20);
+        if (k >= 21 && k <= 24) {
+            startOnScreen(k - 20, buddyScreen(pal));
             showPanel(TRUE);
             post(L"park");
         } else if (k == 8 || k == 9)

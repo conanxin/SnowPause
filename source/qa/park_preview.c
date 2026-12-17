@@ -9,9 +9,13 @@ int main(int argc, char **argv) {
     Art actor = {.size = 160, .scale = 160 / 180.f, .px = figure};
     Outing o = {
         .mode = mode, .age = time, .path = time, .lastAction = -10, .guest = {{3, 0, 0, 0}, {3, 1, 0, 0}}};
-    grove(&scene, theme, 3, 1, 0);
+    int light = argc > 4 ? atoi(argv[4]) : 3;
+    grove(&scene, theme, light, 1, 0);
+    winterSky(&scene, theme, light, time);
     if (mode)
         playFrame(&scene, &actor, &o);
+    else
+        creatures(&scene, time, 1);
     for (int i = 0; i < PARK_W * PARK_H; i++) {
         uint32_t v = pixels[i];
         unsigned a = v >> 24;

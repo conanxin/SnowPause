@@ -9,9 +9,14 @@ typedef struct {
     Guest guest[2];
     float age, path, lastAction;
     int catches, boostCount;
+    int waved, extra, burned;
+    float wavedAt, tossed[5];
     unsigned armed; // Keep each turn independent while the previous catch sparkles.
 } Outing;
-static float duration7(int game) { return game == 1 ? 14.4f : game == 2 ? 12.f : 18.f; }
+static void playRound(Art *c, Art *actor, const Outing *o);
+static void paste7(Art *dst, Art *src, float cx, float feet);
+static void flakes7(Art *c, float t, float opacity);
+static void powder7(Art *c, float x, float y, float t, int count, unsigned tint, float spread);
 static float elapsed7(const Outing *o) { return o->mode == 2 ? o->path : o->age; }
 static int turn7(const Outing *o) { return (int)(o->age / 2.4f); }
 static float beat7(const Outing *o) { return o->age - 2.4f * turn7(o); }
@@ -24,6 +29,10 @@ static int armed7(const Outing *o, int i) { return i >= 0 && i < 6 && (o->armed 
 static float throwProgress(float t) { return clamp01((t - .52f) / 1.15f); }
 static float arc7(float u) { return 4 * u * (1 - u); }
 static float pulse7(const Outing *o) { return 1 - ease((o->age - o->lastAction) / 1.55f); }
+#include "trail.h"
+static float duration7(int game) {
+    return game == WALK ? WALK_END : game == 1 ? 14.4f : game == 2 ? 12.f : 18.f;
+}
 static void tick7(Outing *o, float dt) {
     if (dt <= 0)
         return;
@@ -35,13 +44,16 @@ static void tick7(Outing *o, float dt) {
         float a = t - o->lastAction, b = o->age - o->lastAction;
         o->path += .88f * (expf(-2.2f * a) - expf(-2.2f * b));
     }
-    if (o->mode == 1)
-        for (int i = 0; i < 6; i++)
-            if (armed7(o, i) && t < impact7(i) && o->age >= impact7(i))
+    if (o->mode == 1 || o->mode == WALK) {
+        for (int i = 0; i < (o->mode == 1 ? 6 : 2); i++) {
+            float impact = impact7(i) + (o->mode == 1 ? 0 : WALK_FIGHT);
+            if (armed7(o, i) && t < impact && o->age >= impact)
                 o->catches++;
+        }
+    }
 }
 static int join7(Outing *o) {
-    if (!o->mode || elapsed7(o) >= duration7(o->mode) || o->age - o->lastAction < .24f)
+    if (!o->mode || o->mode == WALK || elapsed7(o) >= duration7(o->mode) || o->age - o->lastAction < .24f)
         return 0;
     if (o->mode == 1) {
         int next = target7(o);
@@ -194,7 +206,7 @@ static void mug7(Art *c, float x, float y, int side, float t) {
                  0xfff5e5, .65f * (1 - u));
         }
 }
-static void playFrame(Art *c, Art *actor, const Outing *o) {
+static void playRound(Art *c, Art *actor, const Outing *o) {
     float t = o->age, boost = pulse7(o), bt = beat7(o);
     int turn = turn7(o), caught = armed7(o, turn), from = turn % 2;
     float arm[2] = {0}, foot[2] = {222, 222}, lean[2] = {0}, joy[2] = {0}, look[2] = {0}, x[2] = {206, 514};

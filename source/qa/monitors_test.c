@@ -47,6 +47,61 @@ static FARPROC testProc(HMODULE module, LPCSTR name) {
 #define MonitorFromWindow(w, flags) focus
 #define GetMonitorInfoW queryInfo
 #include "../native/app.c"
+static void forestTest(void) {
+    makePark();
+    assert(park.hwnd && (GetWindowLongPtrW(park.hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT));
+    // A right click on the secondary display must not recruit the primary guest.
+    // Guest 2 has a nearer top-left corner, but guest 3 has the nearer centre.
+    selected = 1;
+    int x[] = {70, -700, -590, -560}, sizes[] = {180, 180, 306, 108};
+    for (int i = 0; i < 4; i++) {
+        family[i].stage = family[i].parts = 3;
+        family[i].x = x[i];
+        family[i].y = 90;
+        family[i].art.size = sizes[i];
+        family[i].art.scarf = i;
+    }
+    assert(focusMonitor() == simulated(0));
+    startOnScreen(WALK, buddyScreen(&family[selected]));
+    RECT r;
+    assert(park.guestCount == 2 && park.game.guest[0].scarf == 1 && park.game.guest[1].scarf == 3);
+    assert(onStage == 14 && IsWindowVisible(park.hwnd) && GetWindowRect(park.hwnd, &r));
+    assert(r.right <= 0 && r.bottom == fake[1].rcWork.bottom);
+    command(L"park 2 0 0");
+    assert(park.monitor == simulated(1) && park.game.mode == WALK);
+    command(L"activity 2");
+    assert(park.monitor == simulated(1) && park.game.mode == 2);
+    endMatch();
+    assert(!onStage && !IsWindowVisible(park.hwnd));
+    command(L"park 0 1 0");
+    assert(park.animated && IsWindowVisible(park.hwnd));
+    command(L"wander 1");
+    autoWalkPulse();
+    assert(!park.game.mode && park.nextWalk > GetTickCount64());
+    park.nextWalk = 0;
+    autoWalkPulse();
+    assert(park.autoStarted && !park.animated && park.game.mode == WALK && park.guestCount == 1);
+    command(L"wander 0");
+    assert(!park.game.mode && !onStage && park.animated);
+    command(L"activity 5");
+    command(L"state 1 0 0 0 900 1");
+    assert(!park.game.mode && !onStage && !park.animated && IsWindowVisible(park.hwnd));
+    command(L"state 2 0 0 0 900 1");
+    assert(!park.animated);
+    command(L"state 0 0 0 0 0 1");
+    assert(park.animated);
+    foreground = CreateWindowW(L"STATIC", L"full", WS_POPUP, 0, 0, 840, 600, 0, 0, instance, NULL);
+    scenePulse(0);
+    assert(!park.animated && !IsWindowVisible(park.hwnd));
+    DestroyWindow(foreground);
+    foreground = NULL;
+    scenePulse(0);
+    assert(park.animated);
+    command(L"park 0 0 0");
+    assert(!park.animated && !park.scene.px);
+    DestroyWindow(park.hwnd);
+    puts("OK: nearest centre, same monitor, activity switch, automatic walk, focus, pause, fullscreen");
+}
 int main(void) {
     instance = GetModuleHandleW(0);
     WNDCLASSW wc = {
@@ -91,6 +146,7 @@ int main(void) {
     assert(IsWindowVisible(displays[0].layer));
     command(L"state 0 0 0 0 0 1");
     assert(!displays[0].field.pixels && !displays[1].field.pixels);
+    forestTest();
     connected = 1;
     closeDisplays();
     schedule();

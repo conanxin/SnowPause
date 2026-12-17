@@ -94,18 +94,31 @@ cc -std=c11 -O2 native/play_test.c -lm -o /tmp/snowpause-play
 - `native/outing.h` 控制实际桌面窗口、参与者选择和结束恢复。`prototype/src/Playground.jsx` 管理操作面板。上述 `node qa/embedded.mjs` 也会检查切换活动、按键状态、成绩、重玩及常驻森林选项。
 - 在 Windows 上用两位雪人开始活动，检查每次点击的响应，再直接更换场景，最后结束，确认两人原位恢复。收起全部雪人后手动开玩应临时邀请两位伙伴。将普通窗口放在雪场下方，直接点击火堆或雪球所在位置，下层窗口应收到点击。
 
-随源码提交了九张 WebP 预览图。修改渲染器后可用 Linux 或 WSL 的 ImageMagick 重绘，再重新构建前端。
+当前源码包含十五张 WebP 预览图。修改渲染器后可用 Linux 或 WSL 的 ImageMagick 重绘，再重新构建前端。
 
 ```bash
 cc -std=c11 -O2 qa/park_preview.c -lm -o /tmp/snowpause-park
 for place in 0 1 2; do
-  for activity in 1 2 3; do
+  for activity in 1 2 3 4 5; do
+    mode=$activity
     case "$activity" in
       1) t=1.09 ;;
       2) t=9.8 ;;
       3) t=4.35 ;;
+      4) t=6.38 ;;
+      5) mode=4; t=18.5 ;;
     esac
-    /tmp/snowpause-park "$place" "$activity" "$t" | convert -size 720x260 -depth 8 rgba:- -quality 85 -strip "prototype/src/park$place$activity.webp"
+    /tmp/snowpause-park "$place" "$mode" "$t" | convert -size 720x260 -depth 8 rgba:- -quality 85 -strip "prototype/src/park$place$activity.webp"
   done
 done
 ```
+
+## v0.8.0 森林漫游
+
+沿用上面的构建及测试命令。预览生成器的第四个可选参数为光线，1、2、3 代表白天、晨昏和夜晚。模式 0 绘制常驻森林，模式 4 在给定秒数绘制漫游。预览图编号 5 对应漫游 18.5 秒的捡柴阶段。
+
+- `native/trail.h` 计算漫游时间、接球和柴火余量，向原有打雪仗、围炉动画传入局部时钟。操作带上当前阶段号，延迟到达的点击不能误用到下一阶段。
+- `native/wildlife.h` 负责动物姿态、跳跃、云、星光、冰面波纹和极光。常驻森林的低频定时器仅在可见且空闲或休息时启用。
+- `native/play_test.c` 覆盖不操作走完全程、提前接受邀请、两球、捡柴上限、用完余柴、重复操作及过期点击。原有 90 帧加上 5 种宽度 × 3 个场景 × 10 个漫游时点，共检查 240 帧。面板模拟见 `qa/embedded.mjs`。
+- `qa/monitors_test.c` 还检查了在副屏发起时按雪人中心距离选伴、活动切换后保持同屏、自动出发与取消、进入专注和暂停时停用动画、离开全屏后恢复。
+- 实机复测时可堆三位不同造型的雪人，让第三位靠近第一位。选择第一位开始漫游，观察同伴选择、切景、点击穿透和三位归位。再单独打开自动漫游，在待机时等约 30 秒，开始计时应立即收起。用普通全屏窗口检查避让。

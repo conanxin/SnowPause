@@ -110,6 +110,7 @@ export function App() {
     () => send(['park', cfg.forest, cfg.groveSpot, Number(cfg.autoPlay)].join(' ')),
     [cfg.forest, cfg.groveSpot, cfg.autoPlay],
   )
+  useEffect(() => send('wander ' + Number(cfg.autoWalk)), [cfg.autoWalk])
   useEffect(() => send('monitors ' + cfg.screens), [cfg.screens])
   useEffect(() => send('ambient ' + light + ' ' + Number(cfg.roam)), [light, cfg.roam])
   const [[parts, stage, look, zoom, pass, slot = 0, used = 0, tucked = 0, scarf = 0, face = 0], setBuddy] =
@@ -479,7 +480,7 @@ export function App() {
                     </button>
                     <button className="parkLink" aria-label="雪人乐园" onClick={() => nav('park')}>
                       <Campfire size={17} weight="fill" />
-                      {match[0] ? '玩雪中' : '玩雪'}
+                      {match[0] === 4 ? '漫游中' : match[0] ? '玩雪中' : '玩雪'}
                     </button>
                     <button aria-label="冬日收藏" className="winterLink" onClick={() => nav('winter')}>
                       <TreeEvergreen weight="fill" size={19} />
@@ -928,7 +929,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.7.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.8.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15
