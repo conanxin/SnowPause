@@ -21,6 +21,7 @@ static Buddy family[BUDDY_COUNT];
 static int onStage;
 static HWND parkWindow;
 static void endMatch(void);
+static void forgetResident(int slot);
 static void startMatch(int mode);
 static void startOnScreen(int mode, HMONITOR monitor);
 static int selected, tucked, lively = 1, roam;
@@ -348,6 +349,7 @@ static void actOn(Buddy *pal, int kind, int value) {
         pal->parts = value;
     else if (kind == 7) {
         pal->stage = 0;
+        forgetResident((int)(pal - family));
         pal->roll = 0;
     } else
         return;
@@ -410,6 +412,7 @@ static void buddyFrame(void) {
         if (pal->fallen && now - pal->fallen >= 740) {
             pal->fallen = 0;
             pal->stage = 0;
+            forgetResident((int)(pal - family));
             pal->roll = 0;
             pal->pass = 0;
             storeBuddy(pal);
@@ -588,6 +591,7 @@ static void closeFamily(void) {
         Buddy *pal = &family[i];
         if (pal->fallen) {
             pal->stage = 0;
+            forgetResident((int)(pal - family));
             pal->pass = 0;
             storeBuddy(pal);
         } else if (pal->held)

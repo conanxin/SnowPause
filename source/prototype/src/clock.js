@@ -22,6 +22,8 @@ export const defaults = {
   sceneSize: 100,
   lively: true,
   chime: true,
+  bellVolume: 70,
+  card: 1,
   auto: false,
 }
 export function today(d = new Date()) {
@@ -88,4 +90,15 @@ export function daylight(choice, hour = new Date().getHours()) {
   if (hour >= 8 && hour < 16) return 1
   if (hour >= 6 && hour < 18) return 2
   return 3
+}
+
+// Match the host's native alert codes. A pause or a manual stop cancels the deadline.
+export function deadline(t, cfg, day, now) {
+  const ms = Math.max(0, Math.min(t.duration, Math.ceil(t.until - now)))
+  if (t.phase === 'focus') {
+    const long = !t.demo && (day.rounds + 1) % 4 === 0
+    return [long ? 2 : 1, ms, t.demo ? 0 : plan(cfg)[long ? 2 : 1]]
+  }
+  if (t.phase === 'rest') return [!t.demo && cfg.auto ? 4 : 3, ms, 0]
+  return [0, 0, 0]
 }

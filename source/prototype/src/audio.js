@@ -3,7 +3,9 @@ let ctx,
   tracks = []
 export function ready() {
   if (!window.AudioContext) return
-  if (!ctx) ctx = new AudioContext()
+  if (!ctx) {
+    try { ctx = new AudioContext() } catch { return }
+  }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {})
 }
 function makeTrack(i) {

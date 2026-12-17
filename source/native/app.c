@@ -1,4 +1,4 @@
-// SnowPause 0.8.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.9.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -121,6 +121,7 @@ static void inform(LPCWSTR msg) {
     lstrcpynW(tray.szInfo, msg, 256);
     Shell_NotifyIconW(NIM_MODIFY, &tray);
 }
+#include "reminder.h"
 static void menu(void) {
     POINT p;
     GetCursorPos(&p);
@@ -191,6 +192,8 @@ static void menu(void) {
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
+    if (reminderCommand(msg))
+        return;
     int theme, spot, autoRest, action;
     if (swscanf(msg, L"wander %d", &action) == 1) {
         if (!!action != park.autoWalk) {
@@ -208,7 +211,7 @@ static void command(LPCWSTR msg) {
         return;
     }
     if (swscanf(msg, L"park %d %d %d", &theme, &spot, &autoRest) == 3) {
-        if (theme < 0 || theme > 2 || spot < 0 || spot > 2)
+        if (theme < 0 || theme > 3 || spot < 0 || spot > 2)
             return;
         park.theme = theme;
         park.spot = spot;
@@ -297,6 +300,7 @@ static void command(LPCWSTR msg) {
         trayIcon(FALSE);
     } else if (!wcscmp(msg, L"ready")) {
         loaded = TRUE;
+        friendReport();
         buddyStatus();
         KillTimer(panel, 41);
     } else if (!wcscmp(msg, L"drag"))
@@ -311,12 +315,6 @@ static void command(LPCWSTR msg) {
         }
     } else if (!wcscmp(msg, L"show"))
         showPanel(TRUE);
-    else if (!wcscmp(msg, L"rest"))
-        inform(L"雪积满了。起来走走，喝口水吧。");
-    else if (!wcscmp(msg, L"long"))
-        inform(L"完成四轮，去放松一会儿吧。");
-    else if (!wcscmp(msg, L"done"))
-        inform(L"休息时间结束了。");
     else if (!wcscmp(msg, L"wide") || !wcscmp(msg, L"normal")) {
         BOOL next = !wcscmp(msg, L"wide");
         if (wide != next) {
@@ -481,6 +479,12 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         }
         break;
     case WM_TIMER:
+        if (a == ALARM_TIMER || a == HEARTBEAT)
+            checkAlarm();
+        if (a == CARD_TIMER)
+            dismissCard();
+        if (a == HEARTBEAT && reminder.pending)
+            presentCard();
         if (a == PARK_FRAME)
             matchFrame();
         if (a == FOREST_FRAME && park.animated && !park.game.mode) {
@@ -523,6 +527,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         }
         if (a == WTS_SESSION_UNLOCK) {
             locked = FALSE;
+            presentCard();
             autoWalkPulse();
             buddyPulse();
             scenePulse(1);
@@ -559,6 +564,10 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         return 0;
     case WM_DESTROY:
         quitting = TRUE;
+        KillTimer(w, ALARM_TIMER);
+        dismissCard();
+        if (reminder.window)
+            DestroyWindow(reminder.window);
         KillTimer(w, BUDDY_FRAME);
         KillTimer(w, GAZE_FRAME);
         KillTimer(w, PARK_FRAME);
@@ -663,6 +672,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
         wcscat(data, L"\\SnowPause");
         CreateDirectoryW(data, NULL);
         initBuddy(data);
+        initFriends(data);
         makeScene();
         makePark();
         wcscat(data, L"\\WebView");

@@ -26,7 +26,7 @@ const helper = [
   '靠近篝火喝杯热饮。按「添一把柴」让火旺起来。',
   '相遇、打雪仗、捡柴、围炉。全程约 33 秒。',
 ]
-const places = ['雪松林', '冰湖畔', '极光谷']
+const places = ['雪松林', '冰湖畔', '极光谷', '冬日村庄']
 const span = [0, 144, 120, 180, 328]
 const start = (i) => 'activity ' + (i === 4 ? 5 : i)
 const stages = ['', '相遇', '邀约', '打雪仗', '捡柴', '围炉']
@@ -44,9 +44,10 @@ const tips = [
   '添柴时，看看火星升起后松鼠的反应。',
 ]
 
-export function Playground({ cfg, change, match, send, blocked, canPlay, Toggle }) {
+export function Playground({ cfg, change, match, friends, send, blocked, canPlay, Toggle }) {
   const [mode, left, score, ready, guests, last, completed, step = 0, wood = 0, burned = 0, extra = 0] =
     match
+  const [first, second, together] = friends
   const [chosen, pick] = useState(mode || completed || 1)
   const kind = mode || chosen
   useEffect(() => {
@@ -199,7 +200,7 @@ export function Playground({ cfg, change, match, send, blocked, canPlay, Toggle 
         </div>
       </div>
       <div className="decorOptions">
-        <b>常驻森林</b>
+        <b>{cfg.forest === 3 ? '常驻村庄' : '常驻森林'}</b>
         <div className="pills">
           {['关闭', '左下角', '右下角'].map((name, i) => (
             <button key={i} aria-pressed={i === cfg.groveSpot} onClick={() => change({ groveSpot: i })}>
@@ -217,11 +218,17 @@ export function Playground({ cfg, change, match, send, blocked, canPlay, Toggle 
       <small>
         {trail
           ? tips[step]
-          : cfg.autoWalk
-            ? '待机 30 秒后出发。结束后间隔 2 分钟再出发。'
-            : cfg.groveSpot
-              ? '森林暂时代替木屋。关闭后会恢复原来的布置。'
-              : '优先选用堆好的雪人，人数不足时邀请临时伙伴。'}
+          : cfg.forest === 3 && !mode
+            ? !cfg.groveSpot
+              ? '选择常驻村庄的位置，看雪人出门、相聚和回家。'
+              : together
+                ? '雪人 ' + first + ' 和 ' + second + ' · 已结伴漫游 ' + together + ' 次'
+                : '白天出门，晨昏在家门口散步，夜里回屋。'
+            : cfg.autoWalk
+              ? '待机 30 秒后出发。结束后间隔 2 分钟再出发。'
+              : cfg.groveSpot
+                ? '森林暂时代替木屋。关闭后会恢复原来的布置。'
+                : '优先选用堆好的雪人，人数不足时邀请临时伙伴。'}
       </small>
     </div>
   )

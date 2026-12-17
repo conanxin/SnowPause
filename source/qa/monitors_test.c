@@ -47,6 +47,46 @@ static FARPROC testProc(HMODULE module, LPCSTR name) {
 #define MonitorFromWindow(w, flags) focus
 #define GetMonitorInfoW queryInfo
 #include "../native/app.c"
+static void alarmTest(void) {
+    command(L"alerts 1 0 70");
+    command(L"deadline 1 25000 5");
+    checkAlarm();
+    assert(!reminder.delivered && !reminder.shown);
+    command(L"deadline 0 0 0");
+    checkAlarm();
+    assert(!reminder.delivered && !reminder.shown);
+    command(L"deadline 2 0 15");
+    checkAlarm();
+    assert(reminder.shown == LONG_BREAK && reminder.cardMinutes == 15 && !reminder.audioOK);
+    assert(GetWindowLongPtrW(reminder.window, GWL_EXSTYLE) & WS_EX_NOACTIVATE);
+    dismissCard();
+    command(L"long");
+    assert(!reminder.shown && reminder.delivered);
+    command(L"deadline 3 60000 0");
+    command(L"done");
+    assert(reminder.shown == BREAK_OVER);
+    dismissCard();
+    checkAlarm();
+    assert(!reminder.shown);
+    command(L"alerts 0 0 70");
+    command(L"deadline 1 0 5");
+    checkAlarm();
+    assert(!reminder.shown && !reminder.pending);
+    command(L"alerts 2 0 70");
+    foreground = CreateWindowW(L"STATIC", L"full", WS_POPUP, 0, 0, 840, 600, 0, 0, instance, NULL);
+    command(L"deadline 4 0 0");
+    checkAlarm();
+    assert(reminder.pending == AUTO_NEXT && !reminder.shown);
+    DestroyWindow(foreground);
+    foreground = NULL;
+    presentCard();
+    assert(reminder.shown == AUTO_NEXT);
+    dismissCard();
+    command(L"deadline 0 0 0");
+    DestroyWindow(reminder.window);
+    reminder.window = NULL;
+    puts("OK: native deadline, cancellation, long break, duplicate signals, silent, fullscreen deferral");
+}
 static void forestTest(void) {
     makePark();
     assert(park.hwnd && (GetWindowLongPtrW(park.hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT));
@@ -65,6 +105,7 @@ static void forestTest(void) {
     startOnScreen(WALK, buddyScreen(&family[selected]));
     RECT r;
     assert(park.guestCount == 2 && park.game.guest[0].scarf == 1 && park.game.guest[1].scarf == 3);
+    assert(friends.leader == 1 && friends.partner == 3);
     assert(onStage == 14 && IsWindowVisible(park.hwnd) && GetWindowRect(park.hwnd, &r));
     assert(r.right <= 0 && r.bottom == fake[1].rcWork.bottom);
     command(L"park 2 0 0");
@@ -73,6 +114,15 @@ static void forestTest(void) {
     assert(park.monitor == simulated(1) && park.game.mode == 2);
     endMatch();
     assert(!onStage && !IsWindowVisible(park.hwnd));
+    assert(friends.visits[1][3] == 0);
+    command(L"park 3 1 0");
+    startOnScreen(WALK, simulated(1));
+    park.game.age = WALK_END;
+    endMatch();
+    int a, b;
+    assert(regulars(&a, &b) == 1 && a == 1 && b == 3);
+    forgetResident(3);
+    assert(regulars(&a, &b) == 0);
     command(L"park 0 1 0");
     assert(park.animated && IsWindowVisible(park.hwnd));
     command(L"wander 1");
@@ -146,6 +196,7 @@ int main(void) {
     assert(IsWindowVisible(displays[0].layer));
     command(L"state 0 0 0 0 0 1");
     assert(!displays[0].field.pixels && !displays[1].field.pixels);
+    alarmTest();
     forestTest();
     connected = 1;
     closeDisplays();

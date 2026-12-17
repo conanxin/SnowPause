@@ -1,6 +1,7 @@
 // Win32 owner for the forest. There is only one interactive clearing. Its
 // controls live in the panel, so every desktop pixel remains click-through.
 #include "play.h"
+#include "neighbors.h"
 #define PARK_FRAME 79
 #define FOREST_FRAME 80
 static struct {
@@ -119,16 +120,22 @@ static BOOL showPark(void) {
         Art cache = *s;
         cache.px = park.backdrop;
         grove(&cache, park.theme, illumination, sceneLights, sceneRounds);
+        if (park.theme == 3)
+            winterHomes(&cache, sceneLights, illumination);
         park.dirty = 0;
     }
     memcpy(s->px, park.backdrop, (size_t)n * s->rows * 4);
     int moving = !snow.phase || snow.phase == 3;
     float t = active ? park.game.age : moving ? (GetTickCount64() % 3600000) * .001f : 6.5f;
     winterSky(s, park.theme, illumination, t);
+    if (park.theme == 3 && sceneLights)
+        hearthSmoke(s, t, illumination);
     if (active)
         playFrame(s, &park.actor, &park.game);
     else {
-        creatures(s, t, 1);
+        if (park.theme == 3)
+            villageLife(s, &park.actor, t);
+        creatures(s, t, park.theme != 3);
         flakes7(s, t * .55f, .64f);
     }
     SIZE size = {n, s->rows};
@@ -172,6 +179,8 @@ static void endMatch(void) {
     KillTimer(panel, PARK_FRAME);
     Outing *g = &park.game;
     int finished = elapsed7(g) >= duration7(g->mode) ? g->mode : 0;
+    if (finished == WALK && park.guestCount == 2)
+        visitTogether();
     g->mode = 0;
     park.autoStarted = 0;
     park.nextWalk = GetTickCount64() + 120000;
@@ -260,6 +269,8 @@ static void startOnScreen(int mode, HMONITOR monitor) {
         park.animated = 0;
     }
     park.autoStarted = 0;
+    friends.leader = lead;
+    friends.partner = mate;
     park.guestCount = count;
     park.monitor = monitor;
     park.game = game;

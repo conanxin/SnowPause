@@ -9,6 +9,23 @@
 <img src="docs/dusk.png" width="390" alt="晨昏光线下的主面板">
 </p>
 
+## v0.9.0 · 到点提醒与冬日村庄
+
+**先听一听。** 在主面板点 **声音与提醒 → 测试提醒**。专注结束响起三个上行音，休息结束时换成下行音。铃声与环境音分开调节。点「知道了」收起卡片，点「打开雪间」恢复主面板。
+
+<p>
+<img src="docs/reminder-settings.png" width="320" alt="声音与提醒，可测试到点效果、调整停留时间、铃声音量和三条环境音">
+<img src="docs/focus-complete.png" width="335" alt="专注完成提醒，提醒卡上有打开雪间和知道了两个选项">
+</p>
+
+- **托盘提醒**　Windows 端独立计时，收起面板后仍能提醒。默认显示到确认，也可以改为 15 秒或关闭。全屏时先响铃，退出全屏后显示最新一条提醒。
+- **冬日村庄**　进入 **玩雪 → 冬日村庄**，再为「常驻村庄」选一个角落。灯火随光线改变，白天雪人会走到村中，晨昏在门前散步，夜晚回家。专注和暂停期间村庄保持静止。
+- **伙伴关系**　两位堆好的雪人一起走完一次森林漫游，结伴次数加一。村庄里最常同行的两位会在相遇时亮起爱心。记录仅保存在本机。
+
+![冬日村庄的白天、晨昏与夜色，由桌面渲染器绘制](docs/village-day.png)
+
+[开发记录及计时实测](docs/DEVELOPMENT.md) · [查看本版改动](https://github.com/conanxin/SnowPause/compare/v0.8.0...v0.9.0)
+
 ## v0.8.0 · 森林漫游
 
 <img src="docs/winter-walk.gif" width="720" alt="Windows 实机录屏，两位雪人在森林里相遇、互扔雪球、捡柴和生火">
@@ -151,7 +168,7 @@
 
 ## 开发
 
-[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.7.0 至 v0.8.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.7.0...v0.8.0)
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.8.0 至 v0.9.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.8.0...v0.9.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 

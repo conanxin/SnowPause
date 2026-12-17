@@ -114,3 +114,21 @@ test('light follows the local clock, with a manual override and conservative def
   assert.deepEqual([p.screens, p.sky, p.roam], [0, 0, false])
   assert.deepEqual([p.autoWalk, p.autoPlay, p.groveSpot], [false, false, 0])
 })
+
+import { deadline } from '../src/clock.js'
+test('native alarm follows the real deadline through pause, resume, demo, long break and auto-next', () => {
+  const d = emptyDay('2026-12-17')
+  const f = start(p, 1000)
+  assert.deepEqual(deadline(f, p, d, 1023.25), [1, 1499977, 5])
+  assert.deepEqual(deadline(f, p, { ...d, rounds: 3 }, 1000), [2, 1500000, 15])
+  const paused = freeze(f, 7523)
+  assert.deepEqual(deadline(paused, p, d, 60000), [0, 0, 0])
+  const resumed = freeze(paused, 78000)
+  assert.deepEqual(deadline(resumed, p, d, 78000), [1, f.until - 7523, 5])
+  assert.deepEqual(deadline(idle(), p, d, 99999), [0, 0, 0])
+  const rest = advance(f, p, d, f.until, d.date).t
+  assert.deepEqual(deadline(rest, p, d, f.until), [3, 300000, 0])
+  assert.deepEqual(deadline(rest, { ...p, auto: true }, d, f.until), [4, 300000, 0])
+  assert.deepEqual(deadline(start(p, 10, true), p, d, 10), [1, 15000, 0])
+  assert.deepEqual([p.chime,p.bellVolume,p.card],[true,70,1])
+})

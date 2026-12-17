@@ -25,6 +25,7 @@ import {
 import {
   defaults,
   daylight,
+  deadline,
   advance,
   emptyDay,
   load,
@@ -66,7 +67,7 @@ const titles = {
   winter: '冬日收藏',
   buddy: '堆雪人',
   snow: '桌面雪景',
-  sound: '环境音',
+  sound: '声音与提醒',
   time: '计时设置',
   info: '关于雪间',
 }
@@ -103,6 +104,7 @@ export function App() {
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
   const [match, setMatch] = useState([0, 0, 0, 0, 0, 0])
+  const [friends, setFriends] = useState([0, 0, 0])
   const [blocked, setBlocked] = useState(false)
   const [hour, setHour] = useState(() => new Date().getHours())
   const light = daylight(cfg.sky, hour)
@@ -134,6 +136,12 @@ export function App() {
   const [mins, short, big] = plan(cfg),
     clock = format(free ? mins * 60000 : t.left),
     snowLevel = progress(t)
+  useEffect(() => {
+    send(['alerts', cfg.card, Number(cfg.chime), cfg.bellVolume].join(' '))
+  }, [cfg.card, cfg.chime, cfg.bellVolume])
+  useEffect(() => {
+    send(['deadline', ...deadline(t, { ...cfg, auto: cfg.auto && !writing }, day, now())].join(' '))
+  }, [t.phase, t.until, day.date, writing && t.phase === 'rest'])
   const change = (patch) => setCfg((old) => ({ ...old, ...patch }))
   const nav = (name) => {
     if (name === 'time') setDraft([...cfg.custom])
@@ -145,14 +153,17 @@ export function App() {
   }
   const hide = () => (native ? send('hide') : setHidden(true))
   const prime = () => {
-    ready()
+    // Unavailable ambient audio must never block a timer or a native alert.
+    if (!native || cfg.melody.some(Boolean)) ready()
   }
   function begin(demo = false) {
+    send('clearAlert')
     prime()
     nav('')
     setT(start(cfg, now(), demo))
   }
   function finish() {
+    send('clearAlert')
     nav('')
     setT(idle())
   }
@@ -175,13 +186,17 @@ export function App() {
         setBook((old) => reward(old, signal, t.demo))
         setDays((old) => record(old, d))
       }
-      if (cfg.chime) ring()
+      if (!native && cfg.chime) ring()
       if (signal === 'rest') send(next.long ? 'long' : 'rest')
       else send('done')
       if (!writing) nav('')
     }
   }
   function key(k) {
+    if (typeof k === 'string' && k.startsWith('friends ')) {
+      setFriends(k.slice(8).split(' ').map(Number))
+      return
+    }
     if (typeof k === 'string' && k.startsWith('match ')) {
       setBlocked(false)
       setMatch(k.slice(6).split(' ').map(Number))
@@ -465,10 +480,16 @@ export function App() {
                 />
                 <Next
                   icon={Waveform}
-                  title="环境音"
-                  value={aud || '静音'}
+                  title="声音与提醒"
+                  value={
+                    native
+                      ? [aud, cfg.chime ? '轻铃' : '', cfg.card ? '提醒卡' : '']
+                          .filter(Boolean)
+                          .join(' · ') || '全部关闭'
+                      : aud || '静音'
+                  }
                   go={() => {
-                    ready()
+                    if (!native || cfg.melody.some(Boolean)) ready()
                     nav('sound')
                   }}
                 />
@@ -571,6 +592,7 @@ export function App() {
                     cfg={cfg}
                     change={change}
                     match={match}
+                    friends={friends}
                     blocked={blocked}
                     send={send}
                     canPlay={free || t.phase === 'rest'}
@@ -887,40 +909,99 @@ export function App() {
                 )}
                 {panel === 'sound' && (
                   <>
-                    <p>拖动试听，可叠加。专注时播放，暂停和休息时淡出。</p>
-                    {tunes.map((l, i) => {
-                      const Icon = [CloudSnow, Fire, Wind][i]
-                      return (
-                        <label className="slider" key={i}>
-                          <Icon size={18} />
-                          <b>{l}</b>
-                          <input
-                            type="range"
-                            aria-label={l}
-                            value={cfg.melody[i]}
-                            onChange={(e) => {
-                              ready()
-                              let m = [...cfg.melody]
-                              m[i] = +e.target.value
-                              change({ melody: m })
-                            }}
-                          />
-                          <span>{cfg.melody[i]}%</span>
-                        </label>
-                      )
-                    })}
-                    <Toggle
-                      checked={cfg.chime}
-                      onChange={(chime) => {
-                        change({ chime })
-                        if (chime) {
-                          ready()
-                          ring()
-                        }
-                      }}
-                    >
-                      到点轻铃提醒
-                    </Toggle>
+                    <div className="audioOptions">
+                      {native && (
+                        <>
+                          <div className="alarmHeading">
+                            <b>到点提醒</b>
+                            <button
+                              className="drawMore"
+                              aria-label="测试提醒"
+                              onClick={() => send('tryAlert')}
+                            >
+                              <Play weight="fill" size={13} />
+                              测试提醒
+                            </button>
+                          </div>
+                          <div className="decorOptions">
+                            <b>提醒卡</b>
+                            <div role="group" aria-label="提醒卡停留时间" className="pills">
+                              {['关闭', '等我确认', '15 秒'].map((label, i) => (
+                                <button
+                                  key={i}
+                                  aria-pressed={cfg.card === i}
+                                  onClick={() => change({ card: i })}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      <Toggle
+                        checked={cfg.chime}
+                        onChange={(chime) => {
+                          change({ chime })
+                          if (!native && chime) {
+                            ready()
+                            ring()
+                          }
+                        }}
+                      >
+                        到点轻铃
+                      </Toggle>
+                      {native && (
+                        <>
+                          <label className="slider">
+                            <Waveform size={18} />
+                            <b>铃声音量</b>
+                            <input
+                              aria-label="铃声音量"
+                              type="range"
+                              min="1"
+                              max="100"
+                              value={cfg.bellVolume}
+                              disabled={!cfg.chime}
+                              onChange={(e) => change({ bellVolume: +e.target.value })}
+                            />
+                            <span>{cfg.bellVolume}%</span>
+                          </label>
+                          <p className={cfg.chime || cfg.card ? '' : 'alarmWarning'}>
+                            {!cfg.chime && !cfg.card
+                              ? '提醒已全部关闭。测试时仍会展示一张示例卡。'
+                              : cfg.card
+                                ? '专注和休息结束时提醒，收进托盘后也有效。'
+                                : '只播放轻铃。测试时会额外展示一张示例卡。'}
+                          </p>
+                        </>
+                      )}
+                      <div className="alarmHeading ambientHead">
+                        <b>环境音</b>
+                        <span>专注时播放，可叠加</span>
+                      </div>
+                      {tunes.map((l, i) => {
+                        const Icon = [CloudSnow, Fire, Wind][i]
+                        return (
+                          <label className="slider" key={i}>
+                            <Icon size={18} />
+                            <b>{l}</b>
+                            <input
+                              type="range"
+                              aria-label={l}
+                              value={cfg.melody[i]}
+                              onChange={(e) => {
+                                ready()
+                                let m = [...cfg.melody]
+                                m[i] = +e.target.value
+                                change({ melody: m })
+                              }}
+                            />
+                            <span>{cfg.melody[i]}%</span>
+                          </label>
+                        )
+                      })}
+                    </div>
                     <button className="blue apply" onClick={() => nav('')}>
                       完成
                     </button>
@@ -929,10 +1010,11 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.8.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.9.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
-                      从 25 或 50 分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。15
+                      从 25 或 50
+                      分钟开始，也可以自定时长。完成一轮，积雪会在休息时融化。在「声音与提醒」可测试到点轻铃和提醒卡。15
                       秒试玩不记入今日统计。点击底部今日记录可进入专注日历。
                     </p>
                     <b>不打扰正在做的事</b>

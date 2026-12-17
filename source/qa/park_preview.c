@@ -1,6 +1,6 @@
 // Render the exact desktop art for activity previews (RGBA bytes on stdout).
 #include <stdio.h>
-#include "../native/play.h"
+#include "../native/hamlet.h"
 static uint32_t pixels[PARK_W * PARK_H], figure[180 * 180];
 int main(int argc, char **argv) {
     int theme = argc > 1 ? atoi(argv[1]) : 0, mode = argc > 2 ? atoi(argv[2]) : 1;
@@ -11,11 +11,20 @@ int main(int argc, char **argv) {
         .mode = mode, .age = time, .path = time, .lastAction = -10, .guest = {{3, 0, 0, 0}, {3, 1, 0, 0}}};
     int light = argc > 4 ? atoi(argv[4]) : 3;
     grove(&scene, theme, light, 1, 0);
+    if (theme == 3)
+        winterHomes(&scene, 1, light);
     winterSky(&scene, theme, light, time);
+    if (theme == 3)
+        hearthSmoke(&scene, time, light);
     if (mode)
         playFrame(&scene, &actor, &o);
-    else
-        creatures(&scene, time, 1);
+    else {
+        if (theme == 3) {
+            Guest homes[4] = {{3, 0, 0, 0}, {2, 2, 2, 0}, {3, 1, 3, 0}, {3, 2, 1, 2}};
+            residents(&scene, &actor, homes, 0, 3, 1, light, time);
+        }
+        creatures(&scene, time, theme != 3);
+    }
     for (int i = 0; i < PARK_W * PARK_H; i++) {
         uint32_t v = pixels[i];
         unsigned a = v >> 24;

@@ -1,0 +1,86 @@
+// Only completed forest walks between two real snowmen are remembered.
+#pragma once
+#include "hamlet.h"
+static struct {
+    wchar_t file[4096];
+    int visits[4][4];
+    int leader, partner;
+} friends;
+static int resident(int i) {
+    return family[i].parts >= 2 && family[i].stage == family[i].parts && !family[i].fallen;
+}
+static int regulars(int *a, int *b) {
+    int highest = -1;
+    *a = *b = -1;
+    for (int i = 0; i < 4; i++)
+        if (resident(i))
+            for (int j = i + 1; j < 4; j++)
+                if (resident(j) && friends.visits[i][j] > highest) {
+                    highest = friends.visits[i][j];
+                    *a = i;
+                    *b = j;
+                }
+    return max(0, highest);
+}
+static void friendReport(void) {
+    int a, b, n = regulars(&a, &b);
+    wchar_t msg[70];
+    swprintf(msg, 70, L"friends %d %d %d", a + 1, b + 1, n);
+    post(msg);
+}
+static void saveVisits(int a, int b) {
+    if (!friends.file[0])
+        return;
+    wchar_t key[8], amount[16];
+    swprintf(key, 8, L"%d-%d", a + 1, b + 1);
+    swprintf(amount, 16, L"%d", friends.visits[a][b]);
+    WritePrivateProfileStringW(L"Walks", key, friends.visits[a][b] ? amount : NULL, friends.file);
+}
+static void forgetResident(int slot) {
+    for (int i = 0; i < 4; i++) {
+        int a = min(slot, i), b = max(slot, i);
+        if (friends.visits[a][b]) {
+            friends.visits[a][b] = 0;
+            saveVisits(a, b);
+        }
+    }
+    friendReport();
+}
+static void visitTogether(void) {
+    int a = min(friends.leader, friends.partner), b = max(friends.leader, friends.partner);
+    if (a < 0 || b >= 4 || a == b || !resident(a) || !resident(b))
+        return;
+    if (friends.visits[a][b] < 999999)
+        friends.visits[a][b]++;
+    saveVisits(a, b);
+    friendReport();
+}
+static void initFriends(const wchar_t *folder) {
+    swprintf(friends.file, 4096, L"%ls\\Village.ini", folder);
+    for (int a = 0; a < 4; a++)
+        for (int b = a + 1; b < 4; b++) {
+            wchar_t key[8];
+            swprintf(key, 8, L"%d-%d", a + 1, b + 1);
+            unsigned n = GetPrivateProfileIntW(L"Walks", key, 0, friends.file);
+            friends.visits[a][b] = resident(a) && resident(b) && n <= 999999 ? (int)n : 0;
+        }
+}
+static void villageLife(Art *scene, Art *buffer, float time) {
+    Guest occupants[4] = {0};
+    int a, b, n = regulars(&a, &b), count = 0;
+    if (tucked)
+        return;
+    for (int i = 0; i < 4; i++)
+        if (resident(i)) {
+            Buddy *p = &family[i];
+            occupants[i] = (Guest){p->parts, p->look, p->art.scarf, p->art.face};
+            count++;
+        }
+    if (!count) {
+        occupants[0] = (Guest){3, 0, 0, 0};
+        occupants[3] = (Guest){3, 1, 0, 0};
+        a = 0;
+        b = 3;
+    }
+    residents(scene, buffer, occupants, a, b, n, illumination, time);
+}

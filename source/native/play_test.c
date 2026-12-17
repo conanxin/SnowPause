@@ -1,7 +1,7 @@
 // Run without Win32. Exercise real game clocks and the layered-window pixel format.
 #include <assert.h>
 #include <stdio.h>
-#include "play.h"
+#include "hamlet.h"
 
 static Outing game(int n) {
     return (Outing){.mode = n, .lastAction = -10, .guest = {{2, 1, 3, 1}, {3, 2, 2, 2}}};
@@ -102,6 +102,23 @@ static void images(int width) {
             }
         }
     }
+    Guest users[] = {{3, 0, 0, 0}, {2, 1, 2, 0}, {3, 2, 1, 1}, {3, 1, 3, 2}};
+    for (int light = 1; light <= 3; light++) {
+        grove(&c, 3, light, 1, 8);
+        winterHomes(&c, 1, light);
+        memcpy(base, c.px, n * 4);
+        for (int v = 0; v < 3; v++) {
+            float time = 4 + 6 * v;
+            memcpy(c.px, base, n * 4);
+            hearthSmoke(&c, time, light);
+            memcpy(ref, c.px, n * 4);
+            residents(&c, &actor, users, 0, 3, v, light, time);
+            assert((memcmp(c.px, ref, n * 4) == 0) == (light == 3));
+            for (size_t i = 0; i < n; i++)
+                for (int b = 0; b < 24; b += 8)
+                    assert(((c.px[i] >> b) & 255) <= (c.px[i] >> 24));
+        }
+    }
     free(base);
     free(ref);
     free(c.px);
@@ -162,6 +179,7 @@ int main(void) {
     int widths[] = {128, 496, 720, 1080, 1584};
     for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++)
         images(widths[i]);
-    puts("OK: catches, assists, relay, fire, trail, wood limits, 240 frames across 5 sizes");
+    puts("OK: catches, assists, relay, fire, trail, wood limits, 240 activity + 45 village frames across 5 "
+         "sizes");
     return 0;
 }
