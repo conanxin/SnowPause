@@ -16,6 +16,8 @@ static struct {
     int theme, spot, autoRest, which, lastTenth, guestCount, dirty;
     ULONGLONG last, nextWalk, previewUntil;
     int autoWalk, autoStarted, animated;
+    // Zero means no tour. Values 1..6 preview stages 0..5 independently of saved progress.
+    int growth, tour, tourLight;
 } park;
 // The calendar only sends lantern counts, never dates, durations or personal settings.
 // Replay uses the existing forest surface and clock, without changing park.theme or sceneRounds.
@@ -24,6 +26,17 @@ static struct {
     int days[7], count, index;
     ULONGLONG start;
 } recap;
+static void endPreview(void) {
+    if (!park.previewUntil)
+        return;
+    park.previewUntil = 0;
+    park.dirty = 1;
+    if (park.tour) {
+        park.tour = 0;
+        post(L"tour 0");
+    }
+}
+static int tourLightAt(ULONGLONG age) { return age < 5000 ? 1 : age < 10000 ? 2 : 3; }
 static void endRecap(void) {
     if (!recap.count)
         return;
@@ -124,8 +137,21 @@ static BOOL showPark(void) {
         return FALSE;
     int active = park.game.mode != 0;
     int preview = park.previewUntil != 0 || recap.count;
-    int theme = recap.count ? 3 : park.theme;
+    int theme = (recap.count || park.tour) ? 3 : park.theme;
     int light = preview ? 3 : illumination;
+    int level = park.tour ? park.tour - 1 : recap.count ? 0 : park.growth;
+    ULONGLONG age = 0;
+    if (park.tour) {
+        age = GetTickCount64() - (park.previewUntil - TOUR_MS);
+        light = tourLightAt(age);
+        if (park.tourLight != light) {
+            park.tourLight = light;
+            park.dirty = 1;
+            wchar_t msg[] = L"tour 1";
+            msg[5] += light - 1;
+            post(msg);
+        }
+    }
     int n = min(1584, MulDiv(((active || preview) ? 720 : 496) * sceneZoom, monitorDpi(mon), 9600));
     n = min(n, min(area.right - area.left, MulDiv(area.bottom - area.top, PARK_W, PARK_H)));
     int spot = park.spot ? park.spot : 1, lo = area.left, hi = area.right;
@@ -158,7 +184,7 @@ static BOOL showPark(void) {
         cache.px = park.backdrop;
         grove(&cache, theme, light, sceneLights, recap.count ? 0 : sceneRounds);
         if (theme == 3)
-            winterHomes(&cache, sceneLights, light);
+            villageBase(&cache, level, sceneLights, light);
         park.dirty = 0;
     }
     memcpy(s->px, park.backdrop, (size_t)n * s->rows * 4);
@@ -169,6 +195,8 @@ static BOOL showPark(void) {
         t = (GetTickCount64() - recap.start - (ULONGLONG)recap.index * RECAP_DAY_MS) * .001f;
         int goal = recap.days[recap.index];
         bulbs = min(goal, previewLights(t * 1.5f));
+    } else if (park.tour) {
+        t = age * .0015f;
     } else if (preview) {
         t = (GetTickCount64() - (park.previewUntil - 10000)) * .001f;
         bulbs = previewLights(t);
@@ -182,7 +210,9 @@ static BOOL showPark(void) {
         playFrame(s, &park.actor, &park.game);
     else {
         if (theme == 3)
-            villageLife(s, &park.actor, t, light);
+            villageLife(s, &park.actor, t, light, level);
+        if (theme == 3)
+            mailFlight(s, t, level);
         if (theme == 3 && sceneLights)
             iceLights(s, bulbs, t);
         creatures(s, t, theme != 3);
@@ -207,9 +237,10 @@ static void scenePulse(int force) {
         if (!recap.count)
             force = 1;
     }
-    if (park.previewUntil && (GetTickCount64() >= park.previewUntil || park.theme != 3 || park.game.mode ||
-                              !sceneLights || locked || wide || (snow.phase && snow.phase != 3))) {
-        park.previewUntil = 0;
+    if (park.previewUntil &&
+        (GetTickCount64() >= park.previewUntil || (!park.tour && (park.theme != 3 || !sceneLights)) ||
+         park.game.mode || locked || wide || (snow.phase && snow.phase != 3) || fullOn(focusMonitor()))) {
+        endPreview();
         force = 1;
     }
     if (force)
@@ -265,6 +296,22 @@ static int allowedOn(HMONITOR monitor) {
     return !wide && !locked && (!snow.phase || snow.phase == 3) && !fullOn(monitor);
 }
 static int playAllowed(void) { return allowedOn(focusMonitor()); }
+static void startTour(int level) {
+    if (level < 0 || level > GROWTH_MAX || !park.hwnd || !playAllowed() || park.game.mode) {
+        post(L"tour -1");
+        return;
+    }
+    endRecap();
+    park.tour = level + 1;
+    park.tourLight = 0;
+    park.previewUntil = GetTickCount64() + TOUR_MS;
+    scenePulse(1);
+    if (!park.animated) {
+        endPreview();
+        scenePulse(1);
+        post(L"tour -1");
+    }
+}
 static void beginRecap(LPCWSTR sequence) {
     int n = lstrlenW(sequence);
     if (n < 1 || n > 7 || !park.hwnd || !playAllowed() || park.game.mode || !sceneLights) {
@@ -277,7 +324,7 @@ static void beginRecap(LPCWSTR sequence) {
             return;
         }
     }
-    park.previewUntil = 0;
+    endPreview();
     recap.count = n;
     recap.index = -1;
     for (int i = 0; i < n; i++)
@@ -362,10 +409,7 @@ static void startOnScreen(int mode, HMONITOR monitor) {
     friends.partner = mate;
     park.guestCount = count;
     park.monitor = monitor;
-    if (park.previewUntil) {
-        park.previewUntil = 0;
-        park.dirty = 1;
-    }
+    endPreview();
     endRecap();
     park.game = game;
     park.last = GetTickCount64();

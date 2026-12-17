@@ -1,13 +1,13 @@
 // The winter village shares the park's 720 x 260 coordinate system.
 #pragma once
-#include "play.h"
+#include "growth.h"
 static const float homeX[] = {207, 304, 412, 510};
 static const float homeY[] = {176, 156, 160, 180};
 static const float homeScale[] = {.94f, 1.11f, .89f, 1.f};
-static void winterHomes(Art *c, int lights, int light) {
+static void winterHomes(Art *c, int lights, int light, int tower) {
     const unsigned color[] = {0xb84732, 0x177576, 0xa86b30, 0x64529b};
     unsigned snow = light == 1 ? 0xf8fdff : light == 2 ? 0xffe4d7 : 0xd9eeff;
-    for (int i = 1; i < 4; i += 2)
+    for (int i = 1; i < (tower ? 3 : 4); i += 2)
         spruce(c, homeX[i] - 49, 166, .74f, 0, 0);
     spruce(c, 361, 166, .91f, lights, 1);
     for (int i = 0; i < 4; i++) {
@@ -68,9 +68,19 @@ static void hearthSmoke(Art *c, float t, int light) {
         }
     }
 }
+static void villageBase(Art *c, int level, int lit, int light) {
+    extensions(c, level, lit, light);
+    winterHomes(c, lit, light, level >= 4);
+    if (level)
+        mailbox(c);
+}
+static void mailFlight(Art *c, float t, int level) {
+    if (level >= 5)
+        robin(c, t);
+}
 // Use a smaller view into an existing actor buffer for village residents.
-static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, int walks, int light,
-                      float t) {
+static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, int walks, int light, float t,
+                      int level) {
     if (light == 3)
         return;
     Art mini = {.px = buffer->px, .size = (int)fmaxf(6, roundf(c->scale * 68))};
@@ -78,6 +88,15 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
     float phase = fmodf(t, 24.f);
     float meet = ease((phase - 2) / 6) - ease((phase - 14) / 7);
     float together = ease((phase - 8) / .7f) - ease((phase - 13) / .7f);
+    int courier = -1;
+    if (level && fmodf(t, 48) < 24) {
+        for (int i = 0; i < 4; i++)
+            if (guests[i].parts) {
+                courier = i;
+                break;
+            }
+        meet = together = 0;
+    }
     if (light == 2) {
         meet *= .22f;
         together = 0;
@@ -93,16 +112,42 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
         } else
             x += 9 * sinf(t * .75f + i);
         float hopping = partner ? hop8(6 * meet) : .28f * fabsf(cosf(t * .75f + i));
+        int delivering = i == courier;
+        if (delivering) {
+            float go = ease((phase - .8f) / 5), home = ease((phase - 9.4f) / 5), path = go - home;
+            side = homeX[i] < BOX_X ? 1 : -1;
+            float dx = BOX_X - side * 31 - homeX[i], dy = 204 - homeY[i] - 19;
+            x = homeX[i] + dx * path;
+            y = homeY[i] + 19 + dy * path + 8 * arc7(path);
+            hopping = fabsf(sinf(phase * 5.2f)) * arc7(path);
+            for (int j = 1; j <= 8; j++) {
+                float amount = j * .11f;
+                if (amount < go && phase < 17)
+                    oval(c, homeX[i] + dx * amount + (j % 2 ? 2 : -2),
+                         homeY[i] + 19 + dy * amount + 8 * arc7(amount), 1.9f, 1.15f, 0x6282a4, 0x98c7de,
+                         .8f * ease((17 - phase) / 4));
+            }
+        }
         mini.scarf = guests[i].scarf;
         mini.face = guests[i].face;
         mini.gazeX = partner ? side * .89f : sinf(t);
         mini.reach = partner ? side : i < 2 ? 1 : -1;
         mini.blink = fmodf(t + 1.73f * i, 4.3f) < .16f;
         mini.arm = (partner ? together : light == 2 ? .8f : 0) * (12 + 18 * sinf(t * 7 + i));
+        if (delivering) {
+            mini.reach = phase < 9.4f ? side : -side;
+            mini.gazeX = mini.reach * .95f;
+            mini.arm = phase < 7.5f ? 19 : 11 * sinf(phase * 6);
+        }
         mini.lean = partner ? side * 6 * together : 0;
         oval(c, x, y, 21, 3, 0x516880, 0x7699b6, .44f);
         drawSculpt(&mini, guests[i].parts, guests[i].parts, guests[i].look, 0, together * .52f, 0);
         paste7(c, &mini, x, y - 5 * hopping);
+        if (delivering && phase < 7.6f) {
+            float p = ease((phase - 6) / 1.6f);
+            float px = x + 16 * side, py = y - 23 - 5 * hopping;
+            envelope(c, px + (BOX_X - px) * p, py + (170 - py) * p - 10 * arc7(p), 1.05f - .8f * p);
+        }
     }
     if (together > 0 && a >= 0 && b >= 0) {
         if (walks)

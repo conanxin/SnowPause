@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useState, useRef, useMemo } from 'react'
 import {
   Snowflake,
   TreeEvergreen,
@@ -44,7 +44,8 @@ import { Snow } from './snow'
 import { Write } from './Write'
 import { album, reward } from './winter'
 import { Collection } from './Collection'
-import { record } from './history'
+import { record, progressForVillage } from './history'
+import { Growth } from './Growth'
 import { Calendar } from './Calendar'
 import { Playground } from './Playground'
 import { Valley } from './Valley'
@@ -63,6 +64,7 @@ const types = ['细雪', '粉雪', '霰粒', '风雪', '动态'],
 const contrasts = ['轻柔', '清晰', '醒目']
 const titles = {
   park: '雪人乐园',
+  growth: '村庄成长',
   calendar: '专注日历',
   scene: '布置冬景',
   winter: '冬日收藏',
@@ -123,6 +125,12 @@ export function App() {
   const [days, setDays] = useState(() => record(load('sp-dates', {}), load('sp-day', emptyDay())))
   useEffect(() => save('sp-dates', days), [days])
   const [book, setBook] = useState(() => album(load('sp-winter', {})))
+  const village = useMemo(
+    () => progressForVillage(days, book.earned, day.date),
+    [days, book.earned, day.date],
+  )
+  useEffect(() => send('growth ' + village.level), [village.level])
+  const [newPlace, setNewPlace] = useState('')
   const [stamp, setStamp] = useState(-1)
   const pending = book.earned - book.opened
   useEffect(() => save('sp-winter', book), [book])
@@ -147,6 +155,7 @@ export function App() {
   useEffect(() => send('repeatBell ' + Number(cfg.repeatBell)), [cfg.repeatBell])
   const change = (patch) => setCfg((old) => ({ ...old, ...patch }))
   const nav = (name) => {
+    if (name === 'growth') setNewPlace('')
     if (name === 'time') setDraft([...cfg.custom])
     if (name === 'calendar') setWeekly(false)
     setPanel(name)
@@ -195,6 +204,7 @@ export function App() {
     if (signal && notified.current !== t.until) {
       notified.current = t.until
       if (signal === 'rest' && !t.demo) {
+        setNewPlace(village.remaining === 1 ? village.next.name : '')
         setBook((old) => reward(old, signal, t.demo))
         setDays((old) => record(old, d))
       }
@@ -449,6 +459,12 @@ export function App() {
                 <span />
                 {rest ? '起身喝口水' : free ? '休息 ' + short + ' 分钟' : '第 ' + (day.rounds + 1) + ' 轮'}
               </div>
+              {native && rest && !t.demo && newPlace && (
+                <button className="newPlace" onClick={() => nav('growth')}>
+                  已解锁 · {newPlace}
+                  <CaretRight size={13} />
+                </button>
+              )}
             </header>
             <div className="body" inert={!!panel}>
               {free ? (
@@ -590,7 +606,7 @@ export function App() {
             {panel && (
               <section className="drawer" aria-label={titles[panel]}>
                 <div className="drawerHead">
-                  <button onClick={() => nav('')} aria-label="返回">
+                  <button onClick={() => nav(panel === 'growth' ? 'park' : '')} aria-label="返回">
                     <ArrowLeft />
                   </button>
                   <h2>{panel === 'calendar' && weekly ? '一周灯火' : titles[panel]}</h2>
@@ -598,6 +614,12 @@ export function App() {
                     <button className="drawMore" onClick={() => nav('park')}>
                       <Campfire size={16} />
                       雪人乐园
+                    </button>
+                  )}
+                  {panel === 'park' && native && (
+                    <button className="drawMore" onClick={() => nav('growth')}>
+                      <TreeEvergreen size={16} />
+                      村庄成长
                     </button>
                   )}
                   {panel === 'park' && native && (
@@ -635,6 +657,15 @@ export function App() {
                     send={send}
                     canPlay={free || t.phase === 'rest'}
                     Toggle={Toggle}
+                  />
+                )}
+                {panel === 'growth' && native && (
+                  <Growth
+                    progress={village}
+                    cfg={cfg}
+                    send={send}
+                    change={change}
+                    available={(free || t.phase === 'rest') && !match[0]}
                   />
                 )}
                 {panel === 'calendar' && (
@@ -1065,7 +1096,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.11.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.12.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

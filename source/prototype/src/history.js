@@ -110,3 +110,36 @@ export function lightSequence(dates) {
     .map((d) => Math.min(8, d.rounds))
     .join('')
 }
+
+// The album predates the calendar. A single completion can appear in both.
+export const milestones = [
+  { rounds: 0, name: '冬日村庄', story: '点下方的景物，看看村庄会怎样长大。' },
+  { rounds: 1, name: '红信箱', story: '雪人沿着小径去寄信，在雪地里留下一串脚印。' },
+  { rounds: 3, name: '暖灯串', story: '一盏盏暖灯从树梢垂下，照亮回家的路。' },
+  { rounds: 6, name: '星光雪松', story: '村口多了两棵雪松，树梢上各有一颗星。' },
+  { rounds: 10, name: '钟楼邮局', story: '小邮局在屋顶间升起。黄昏时，钟面亮起暖光。' },
+  { rounds: 16, name: '知更鸟', story: '知更鸟飞到红信箱前，衔着信回到钟楼。' },
+]
+export function progressForVillage(days, earned, today) {
+  let count = 0
+  const limit = asDate(today)
+  for (const [key, d] of Object.entries(days)) {
+    if (
+      !/^\d{4}-\d{1,2}-\d{1,2}$/.test(key) ||
+      !d ||
+      !Number.isSafeInteger(d.rounds) ||
+      d.rounds <= 0 ||
+      !Number.isSafeInteger(d.minutes) ||
+      d.minutes <= 0
+    )
+      continue
+    const date = asDate(key)
+    if (date > limit || [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-') !== key)
+      continue
+    count += d.rounds
+  }
+  const total = Math.max(Number.isSafeInteger(earned) ? earned : 0, count)
+  const level = milestones.filter((m) => total >= m.rounds).length - 1
+  const next = milestones[level + 1] || null
+  return { total, level, next, remaining: next ? next.rounds - total : 0 }
+}

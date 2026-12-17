@@ -105,14 +105,14 @@ static void images(int width) {
     Guest users[] = {{3, 0, 0, 0}, {2, 1, 2, 0}, {3, 2, 1, 1}, {3, 1, 3, 2}};
     for (int light = 1; light <= 3; light++) {
         grove(&c, 3, light, 1, 8);
-        winterHomes(&c, 1, light);
+        villageBase(&c, 0, 1, light);
         memcpy(base, c.px, n * 4);
         for (int v = 0; v < 3; v++) {
             float time = 4 + 6 * v;
             memcpy(c.px, base, n * 4);
             hearthSmoke(&c, time, light);
             memcpy(ref, c.px, n * 4);
-            residents(&c, &actor, users, 0, 3, v, light, time);
+            residents(&c, &actor, users, 0, 3, v, light, time, 0);
             assert((memcmp(c.px, ref, n * 4) == 0) == (light == 3));
             memcpy(ref, c.px, n * 4);
             for (int count = 0; count <= 8; count++) {
@@ -127,6 +127,27 @@ static void images(int width) {
                     for (int b = 0; b < 24; b += 8)
                         assert(((c.px[i] >> b) & 255) <= (c.px[i] >> 24));
                 free(previous);
+            }
+        }
+    }
+    // Each addition must visibly change a real frame at every zoom.
+    for (int light = 1; light <= 3; light++) {
+        for (int stage = 0; stage <= GROWTH_MAX; stage++) {
+            grove(&c, 3, light, 1, 0);
+            villageBase(&c, stage, 1, light);
+            mailFlight(&c, 13, stage);
+            if (stage)
+                assert(memcmp(base, c.px, n * 4) != 0);
+            memcpy(base, c.px, n * 4);
+            for (int j = 0; j < 9; j++) {
+                float times[] = {0, 5.6f, 7, 9, 13, 16, 18.6f, 22, 34};
+                float t = times[j];
+                memcpy(c.px, base, n * 4);
+                residents(&c, &actor, users, 0, 3, 1, light, t, stage);
+                mailFlight(&c, t, stage);
+                for (size_t i = 0; i < n; i++)
+                    for (int b = 0; b < 24; b += 8)
+                        assert(((c.px[i] >> b) & 255) <= (c.px[i] >> 24));
             }
         }
     }
@@ -192,7 +213,8 @@ int main(void) {
     int widths[] = {128, 496, 720, 1080, 1584};
     for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++)
         images(widths[i]);
-    puts("OK: catches, assists, relay, fire, trail, wood limits, 240 activity + 405 village frames across 5 "
+    puts("OK: catches, assists, relay, fire, trail, wood limits, 240 activity + 405 village + 810 growth "
+         "frames across 5 "
          "sizes");
     return 0;
 }

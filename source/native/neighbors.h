@@ -65,7 +65,7 @@ static void initFriends(const wchar_t *folder) {
             friends.visits[a][b] = resident(a) && resident(b) && n <= 999999 ? (int)n : 0;
         }
 }
-static void villageLife(Art *scene, Art *buffer, float time, int light) {
+static void villageLife(Art *scene, Art *buffer, float time, int light, int level) {
     Guest occupants[4] = {0};
     int a, b, n = regulars(&a, &b), count = 0;
     if (tucked)
@@ -82,5 +82,5 @@ static void villageLife(Art *scene, Art *buffer, float time, int light) {
         a = 0;
         b = 3;
     }
-    residents(scene, buffer, occupants, a, b, n, light, time);
+    residents(scene, buffer, occupants, a, b, n, light, time, level);
 }

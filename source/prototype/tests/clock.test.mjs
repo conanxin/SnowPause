@@ -210,3 +210,50 @@ test('sample data, invalid rows, empty weeks and ties', () => {
   )
   assert.equal(tied.brightest, 0)
 })
+import { progressForVillage as village } from '../src/history.js'
+test('village upgrades take the larger source, without double counting', () => {
+  const days = { '2025-12-31': { rounds: 4, minutes: 100 }, '2026-1-1': { rounds: 2, minutes: 50 } }
+  for (const [earned, total] of [
+    [0, 6],
+    [3, 6],
+    [6, 6],
+    [9, 9],
+  ])
+    assert.equal(village(days, earned, '2026-1-1').total, total)
+  assert.equal(village(days, 0, '2026-1-2').level, 3)
+  const next = record(days, { date: '2026-1-1', rounds: 3, minutes: 75 })
+  assert.equal(village(next, 10, '2026-1-1').total, 10)
+  assert.equal(village(days, 0, '2025-12-31').total, 4)
+})
+test('village ignores invalid and future dates and zero-minute sessions', () => {
+  const d = { rounds: 5, minutes: 45 }
+  const days = {
+    '2026-2-29': d,
+    '2026-4-31': d,
+    '2026-8-2': d,
+    '2025-8-4': { ...d, minutes: 0 },
+    broken: d,
+    '2026-2-1': null,
+    '2026-6-3': { ...d, rounds: 2.5 },
+  }
+  assert.equal(village(days, NaN, '2026-8-1').total, 0)
+})
+test('all five permanent milestones and no cap on completed rounds', () => {
+  for (const [count, level, next] of [
+    [0, 0, 1],
+    [1, 1, 2],
+    [2, 1, 1],
+    [3, 2, 3],
+    [5, 2, 1],
+    [6, 3, 4],
+    [9, 3, 1],
+    [10, 4, 6],
+    [15, 4, 1],
+    [16, 5, 0],
+    [234, 5, 0],
+  ]) {
+    const v = village({}, count, '2026-12-17')
+    assert.deepEqual([v.total, v.level, v.remaining], [count, level, next])
+    assert.equal(v.next === null, level === 5)
+  }
+})

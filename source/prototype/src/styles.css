@@ -1674,3 +1674,145 @@ aside button {
     flex-shrink: 0;
   }
 }
+
+.drawerHead .drawMore + .drawMore {
+  margin-left: 0;
+}
+.growth {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-top: 12px;
+  gap: 0;
+}
+.villageView {
+  height: 159px;
+  position: relative;
+  background: linear-gradient(145deg, #0d2046, #1f4e78);
+  border-radius: 15px;
+  overflow: hidden;
+  color: white;
+}
+.villageView img {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.villageView > div {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  font-size: 14px;
+  line-height: 24px;
+}
+.villageView span,
+.villageView button {
+  color: #d9edff;
+  font-size: 12px;
+  gap: 2px;
+}
+.villageView button {
+  background: #ffffff1c;
+  padding: 0 8px;
+  border-radius: 7px;
+}
+.villageView button:hover:not(:disabled) {
+  background: #ffffff38;
+}
+.growthCount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  font-size: 14px;
+}
+.growthCount span,
+.growthNote {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.milestones {
+  display: flex;
+  gap: 6px;
+}
+.milestones button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 84px;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  background: #edf3fb;
+  color: #39587d;
+  border: 1px solid #dce6f2;
+  border-radius: 12px;
+}
+.milestones button svg {
+  color: #547397;
+}
+.milestones button span {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  justify-content: center;
+  color: #56718e;
+  font-size: 11px;
+}
+.milestones button.built {
+  background: #e4f5f1;
+  color: #166055;
+  border-color: #cae9e1;
+}
+.milestones button.built span,
+.milestones button.built svg {
+  color: #157260;
+}
+.milestones button[aria-pressed='true'] {
+  background: #e4eeff;
+  border-color: #336abb;
+  color: #114a9f;
+  box-shadow: 0 1px 4px #204d8617;
+}
+.milestones button[aria-pressed='true'] > svg {
+  color: #255ec1;
+}
+.delivery {
+  display: flex;
+  align-items: center;
+  color: #294366;
+  min-height: 45px;
+  font-size: 13px;
+}
+.growth .decorOptions {
+  border-top: 1px solid #dce6f3;
+  height: 48px;
+}
+.growthNote {
+  height: 37px;
+  display: flex;
+  align-items: center;
+}
+.growth > .blue {
+  margin-top: auto;
+  height: 44px;
+}
+.hero .newPlace {
+  position: absolute;
+  left: 24px;
+  bottom: 11px;
+  padding: 4px 10px;
+  background: #18325fda;
+  color: #ffe6ac;
+  font-size: 12px;
+  border-radius: 8px;
+  gap: 4px;
+}
+.hero .newPlace:hover:not(:disabled) {
+  background: #15325f;
+}

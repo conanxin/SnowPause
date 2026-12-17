@@ -17,7 +17,7 @@ static void frame(void) {
 int main(void) {
     Art c = {.size = W, .rows = H, .scale = 1.5f, .px = pixels};
     grove(&c, 3, 3, 1, 0);
-    winterHomes(&c, 1, 3);
+    villageBase(&c, 0, 1, 3);
     winterSky(&c, 3, 3, 5.05f);
     hearthSmoke(&c, 5.05f, 3);
     creatures(&c, 5.05f, 0);

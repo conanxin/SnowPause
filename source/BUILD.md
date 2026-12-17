@@ -156,3 +156,16 @@ cc -std=c11 -O2 qa/park_preview.c -lm -o /tmp/snowpause-park
 cc -std=c11 -O2 qa/week_art.c -lm -o /tmp/snowpause-week
 /tmp/snowpause-week | convert -size 1080x1170 -depth 8 rgba:- -quality 94 -strip prototype/src/week-art.webp
 ```
+
+## v0.12.0 村庄成长
+
+- 前端从已有日历和收藏推导成长进度。测试包含两份历史的重叠、无效日期、跨日与五个解锁节点。嵌入页测试检查预览不入账，常驻只展示已解锁的景物。
+- Windows 场景接收 0 到 5 的阶段编号。15 秒临时预览沿用现有绘制时钟，每 5 秒切换一次光线。时间到、停止、专注、锁屏或切换活动时撤销临时状态。日历回放使用原始村庄。
+- 修改村庄绘图后，在 source 目录使用以下命令重新生成成长页的六张预览，再构建面板。最后一个参数是成长阶段，省略时为 0。
+
+```bash
+cc -std=c11 -O3 qa/park_preview.c -lm -o /tmp/park
+for i in 0 1 2 3 4 5; do
+  /tmp/park 3 0 13 3 0 "$i" | convert -size 720x260 -depth 8 rgba:- -quality 91 -strip "prototype/src/grow$i.webp"
+done
+```
