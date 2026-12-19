@@ -169,3 +169,18 @@ for i in 0 1 2 3 4 5; do
   /tmp/park 3 0 13 3 0 "$i" | convert -size 720x260 -depth 8 rgba:- -quality 91 -strip "prototype/src/grow$i.webp"
 done
 ```
+
+## v0.13.0 雪人生活
+
+- `native/household.h` 读写本机档案和相约次数。既有的 Walks 与新增的 Visits 分开保存，在雪人生活中合计。两位雪人只有正常走完 12 秒才计一次。
+- `native/invitations.h` 处理邀请和作息，复用村庄窗口与动画计时器。`native/social.h` 由桌面和示例绘图共用。自动相约默认关闭，专注、锁屏、全屏或活动冲突时让出桌面。
+- 运行上文列出的前端、原生绘图和 Windows 窗口测试。Windows 测试使用临时文件，覆盖旧记录、中文名字、取消和正常结算、跨午夜作息、移除雪人和恢复常驻场景。还会模拟系统睡眠、测试活动间隔，确认相约两位雪人在切换到森林时把桌面位置交还。
+- 从 source 目录运行以下命令重新生成场景示例。前三个参数依次选择活动、光线和起始秒数，单帧输出为 RGBA。第四个参数大于 1 时按每秒 30 帧输出 BGRA 视频帧。
+
+```bash
+cc -std=c11 -O3 qa/life_preview.c -lm -o /tmp/life
+for q in "1 1 7.5" "2 2 7.47" "3 3 6.2"; do
+  set -- $q
+  /tmp/life "$@" | convert -size 1440x520 -depth 8 rgba:- -resize 720x260 -quality 90 -strip "prototype/src/visit$1.webp"
+done
+```

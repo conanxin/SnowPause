@@ -1816,3 +1816,203 @@ aside button {
 .hero .newPlace:hover:not(:disabled) {
   background: #15325f;
 }
+
+.people13,
+.personEdit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 12px;
+}
+.peopleScene {
+  position: relative;
+  overflow: hidden;
+  border-radius: 15px;
+  height: 148px;
+  background: linear-gradient(145deg, #0c2045, #27547f);
+}
+.peopleScene img {
+  width: 100%;
+  bottom: 0;
+  left: 0;
+  position: absolute;
+  pointer-events: none;
+}
+.peopleScene > div {
+  color: #e6f6ff;
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.peopleScene > i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: #8cedd5;
+  transition: width 1s linear;
+}
+.locals13 {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 0 3px;
+}
+.locals13 button {
+  font-size: 12px;
+  border: 1px dashed #c5d4e9;
+  height: 40px;
+  gap: 3px;
+  color: #4f6585;
+  min-width: 0;
+  padding: 2px 4px;
+}
+.locals13 img {
+  width: 25px;
+  height: 31px;
+  object-fit: contain;
+}
+.locals13 b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.locals13 button[aria-pressed='true'] {
+  background: #e1eeff;
+  border: 1px solid #6396d8;
+  color: #194c9e;
+}
+.identity13,
+.bond13,
+.bond13 label,
+.bond13 span,
+.portrait13,
+.personActions {
+  display: flex;
+  align-items: center;
+}
+.identity13,
+.bond13 {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.identity13 {
+  height: 39px;
+}
+.identity13 button {
+  gap: 4px;
+  color: #2156ac;
+  background: #e6effc;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.bond13 {
+  height: 39px;
+  border-top: 1px solid #dee8f4;
+  color: #324965;
+}
+.bond13 label {
+  gap: 10px;
+}
+.bond13 select {
+  max-width: 146px;
+  min-width: 100px;
+  outline-offset: 1px;
+  color: #244979;
+  font: inherit;
+  border: 1px solid #d1e2f1;
+  background: white;
+  border-radius: 7px;
+  padding: 3px 5px;
+  cursor: pointer;
+}
+.bond13 span {
+  gap: 5px;
+  color: #9f4251;
+}
+.people13 .pills {
+  height: 40px;
+  margin-top: 5px;
+}
+.people13 .pills button {
+  gap: 5px;
+  font-size: 13px;
+}
+.people13 .toggle {
+  min-height: 46px;
+  font-size: 13px;
+}
+.meetNote {
+  display: flex;
+  align-items: center;
+  min-height: 37px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.people13 > .blue {
+  margin-top: auto;
+  height: 44px;
+}
+.personEdit {
+  font-size: 14px;
+  gap: 9px;
+}
+.portrait13 {
+  gap: 18px;
+  background: linear-gradient(117deg, #142850, #29628a);
+  color: white;
+  border-radius: 15px;
+  height: 97px;
+  padding: 0 21px;
+}
+.portrait13 img {
+  height: 78px;
+  width: 73px;
+  object-fit: contain;
+}
+.portrait13 span {
+  display: block;
+  font-size: 12px;
+  color: #d9ecff;
+  margin-top: 4px;
+}
+.portrait13 b {
+  font-size: 18px;
+}
+.personEdit label {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  font-weight: 600;
+  margin: 6px 0;
+}
+.personEdit input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #c5d4e9;
+  border-radius: 8px;
+  background: white;
+  height: 40px;
+  padding: 0 12px;
+}
+.personEdit small {
+  font-size: 12px;
+  color: var(--quiet);
+  line-height: 1.6;
+}
+.personActions {
+  gap: 8px;
+  margin-top: auto;
+}
+.personActions button:first-child {
+  width: 30%;
+  height: 46px;
+  background: #e7eff9;
+}
+.personActions button.blue {
+  flex: 1;
+}

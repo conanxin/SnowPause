@@ -22,6 +22,7 @@ static int onStage;
 static HWND parkWindow;
 static void endMatch(void);
 static void forgetResident(int slot);
+static void roster(void);
 static void startMatch(int mode);
 static void startOnScreen(int mode, HMONITOR monitor);
 static int selected, tucked, lively = 1, roam;
@@ -105,6 +106,7 @@ static void buddyStatus(void) {
     swprintf(msg, 160, L"buddy %d %d %d %d %d %d %d %d %d %d", p->parts, p->stage, p->look, p->zoom, p->pass,
              selected, used, tucked, p->art.scarf, p->art.face);
     post(msg);
+    roster();
 }
 static void saveSelection(void) {
     wchar_t state[24];

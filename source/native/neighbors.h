@@ -9,6 +9,7 @@ static struct {
 static int resident(int i) {
     return family[i].parts >= 2 && family[i].stage == family[i].parts && !family[i].fallen;
 }
+#include "household.h"
 static int regulars(int *a, int *b) {
     int highest = -1;
     *a = *b = -1;
@@ -27,6 +28,7 @@ static void friendReport(void) {
     wchar_t msg[70];
     swprintf(msg, 70, L"friends %d %d %d", a + 1, b + 1, n);
     post(msg);
+    roster();
 }
 static void saveVisits(int a, int b) {
     if (!friends.file[0])
@@ -37,6 +39,7 @@ static void saveVisits(int a, int b) {
     WritePrivateProfileStringW(L"Walks", key, friends.visits[a][b] ? amount : NULL, friends.file);
 }
 static void forgetResident(int slot) {
+    resetPerson(slot);
     for (int i = 0; i < 4; i++) {
         int a = min(slot, i), b = max(slot, i);
         if (friends.visits[a][b]) {
@@ -57,6 +60,7 @@ static void visitTogether(void) {
 }
 static void initFriends(const wchar_t *folder) {
     swprintf(friends.file, 4096, L"%ls\\Village.ini", folder);
+    loadPeople();
     for (int a = 0; a < 4; a++)
         for (int b = a + 1; b < 4; b++) {
             wchar_t key[8];

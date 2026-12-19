@@ -1,7 +1,6 @@
 // Win32 owner for the forest. There is only one interactive clearing. Its
 // controls live in the panel, so every desktop pixel remains click-through.
 #include "play.h"
-#include "neighbors.h"
 #define PARK_FRAME 79
 #define FOREST_FRAME 80
 static struct {
@@ -19,6 +18,7 @@ static struct {
     // Zero means no tour. Values 1..6 preview stages 0..5 independently of saved progress.
     int growth, tour, tourLight;
 } park;
+#include "neighbors.h"
 // The calendar only sends lantern counts, never dates, durations or personal settings.
 // Replay uses the existing forest surface and clock, without changing park.theme or sceneRounds.
 #define RECAP_DAY_MS 6000
@@ -136,9 +136,11 @@ static BOOL showPark(void) {
     if (!workArea(mon, &area))
         return FALSE;
     int active = park.game.mode != 0;
-    int preview = park.previewUntil != 0 || recap.count;
-    int theme = (recap.count || park.tour) ? 3 : park.theme;
-    int light = preview ? 3 : illumination;
+    int social = neighbors.current.kind != 0;
+    int preview = park.previewUntil != 0 || recap.count ||
+                  (social && !(neighbors.automatic && park.spot && park.theme == 3));
+    int theme = (social || recap.count || park.tour) ? 3 : park.theme;
+    int light = preview && !social ? 3 : illumination;
     int level = park.tour ? park.tour - 1 : recap.count ? 0 : park.growth;
     ULONGLONG age = 0;
     if (park.tour) {
@@ -197,7 +199,7 @@ static BOOL showPark(void) {
         bulbs = min(goal, previewLights(t * 1.5f));
     } else if (park.tour) {
         t = age * .0015f;
-    } else if (preview) {
+    } else if (park.previewUntil) {
         t = (GetTickCount64() - (park.previewUntil - 10000)) * .001f;
         bulbs = previewLights(t);
     }
@@ -209,7 +211,9 @@ static BOOL showPark(void) {
     if (active)
         playFrame(s, &park.actor, &park.game);
     else {
-        if (theme == 3)
+        if (social)
+            encounterFrame(s, &park.actor, &neighbors.current, (GetTickCount64() - neighbors.start) * .001f);
+        else if (theme == 3)
             villageLife(s, &park.actor, t, light, level);
         if (theme == 3)
             mailFlight(s, t, level);
@@ -227,7 +231,25 @@ static BOOL showPark(void) {
                      SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     return TRUE;
 }
+static void meetingStep(ULONGLONG now) {
+    Encounter *e = &neighbors.current;
+    if (!e->kind)
+        return;
+    if (locked || wide || park.game.mode || park.previewUntil || recap.count ||
+        (snow.phase && snow.phase != 3) || fullOn(focusMonitor()) ||
+        (!neighbors.demo && (tucked || !resident(e->slot[0]) || !resident(e->slot[1])))) {
+        finishMeeting(0);
+    } else if (now - neighbors.start >= MEETING_MS)
+        finishMeeting(1);
+    else if (neighbors.lastSecond != 12 - (int)((now - neighbors.start) / 1000))
+        meetingReport(now);
+}
 static void scenePulse(int force) {
+    if (neighbors.current.kind) {
+        meetingStep(GetTickCount64());
+        if (!neighbors.current.kind)
+            force = 1;
+    }
     if (recap.count) {
         if (locked || wide || park.game.mode || !sceneLights || (snow.phase && snow.phase != 3) ||
             fullOn(focusMonitor()))
@@ -245,11 +267,16 @@ static void scenePulse(int force) {
     }
     if (force)
         park.dirty = 1;
-    if (park.spot || park.game.mode || park.previewUntil || recap.count) {
+    if (park.spot || park.game.mode || park.previewUntil || recap.count || neighbors.current.kind) {
         if (scenery && IsWindowVisible(scenery))
             ShowWindow(scenery, SW_HIDE);
-        if (!showPark())
+        if (!showPark()) {
             hidePark();
+            if (neighbors.current.kind) {
+                finishMeeting(0);
+                park.dirty = 1;
+            }
+        }
     } else {
         hidePark();
         if (park.scene.px)
@@ -257,8 +284,9 @@ static void scenePulse(int force) {
         cabinPulse(force);
     }
     // Keep the background still during focus. No extra timer when the grove is hidden.
-    int animate = (park.spot || park.previewUntil || recap.count) && !park.game.mode &&
-                  (!snow.phase || snow.phase == 3) && park.hwnd && IsWindowVisible(park.hwnd);
+    int animate = (park.spot || park.previewUntil || recap.count || neighbors.current.kind) &&
+                  !park.game.mode && (!snow.phase || snow.phase == 3) && park.hwnd &&
+                  IsWindowVisible(park.hwnd);
     if (animate != park.animated) {
         if (animate)
             park.animated = !!SetTimer(panel, FOREST_FRAME, park.scene.size > 880 ? 125 : 83, NULL);
@@ -296,6 +324,7 @@ static int allowedOn(HMONITOR monitor) {
     return !wide && !locked && (!snow.phase || snow.phase == 3) && !fullOn(monitor);
 }
 static int playAllowed(void) { return allowedOn(focusMonitor()); }
+#include "invitations.h"
 static void startTour(int level) {
     if (level < 0 || level > GROWTH_MAX || !park.hwnd || !playAllowed() || park.game.mode) {
         post(L"tour -1");
@@ -361,6 +390,9 @@ static void startOnScreen(int mode, HMONITOR monitor) {
             post(L"parkBlocked");
             return;
         }
+    // Release the previous participants before constructing the outing mask.
+    if (neighbors.current.kind)
+        finishMeeting(0);
     Outing game = {.mode = mode, .lastAction = -10, .guest = {{3, 0, 0, 0}, {3, 1, 0, 0}}};
     int count = 0, lead = -1, mate = -1;
     long long best = 0;
@@ -425,7 +457,7 @@ static void startOnScreen(int mode, HMONITOR monitor) {
 }
 static void startMatch(int mode) { startOnScreen(mode, park.game.mode ? park.monitor : focusMonitor()); }
 static void autoWalkPulse(void) {
-    if (!park.autoWalk || park.game.mode || park.previewUntil || recap.count)
+    if (!park.autoWalk || park.game.mode || park.previewUntil || recap.count || neighbors.current.kind)
         return;
     ULONGLONG now = GetTickCount64();
     if (snow.phase || tucked || !playAllowed()) {

@@ -45,6 +45,8 @@ import { Write } from './Write'
 import { album, reward } from './winter'
 import { Collection } from './Collection'
 import { record, progressForVillage } from './history'
+import { People } from './People'
+import { decodeRoster } from './relationships'
 import { Growth } from './Growth'
 import { Calendar } from './Calendar'
 import { Playground } from './Playground'
@@ -65,6 +67,7 @@ const contrasts = ['轻柔', '清晰', '醒目']
 const titles = {
   park: '雪人乐园',
   growth: '村庄成长',
+  people: '雪人生活',
   calendar: '专注日历',
   scene: '布置冬景',
   winter: '冬日收藏',
@@ -108,6 +111,9 @@ export function App() {
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
   const [match, setMatch] = useState([0, 0, 0, 0, 0, 0])
+  const [roster, setRoster] = useState(null)
+  const [meeting, setMeeting] = useState(null)
+  useEffect(() => send('social ' + Number(!!cfg.social)), [cfg.social])
   const [friends, setFriends] = useState([0, 0, 0])
   const [blocked, setBlocked] = useState(false)
   const [hour, setHour] = useState(() => new Date().getHours())
@@ -215,6 +221,16 @@ export function App() {
     }
   }
   function key(k) {
+    if (typeof k === 'string' && k.startsWith('roster ')) {
+      setRoster(decodeRoster(k))
+      return
+    }
+    if (typeof k === 'string' && k.startsWith('meeting ')) {
+      const [kind, a, b, demo, auto, left] = k.slice(8).split(' ').map(Number)
+      if (kind > 0) setMeeting({ kind, a, b, demo, auto, left })
+      else if (k !== 'meeting blocked') setMeeting(null)
+      return
+    }
     if (typeof k === 'string' && k.startsWith('friends ')) {
       setFriends(k.slice(8).split(' ').map(Number))
       return
@@ -240,7 +256,7 @@ export function App() {
       setBuddy(k.split(' ').slice(1).map(Number))
       return
     }
-    if (k === 'winter' || k === 'scene' || k === 'calendar') {
+    if (k === 'winter' || k === 'scene' || k === 'calendar' || k === 'people') {
       if (!writing) nav(k)
       return
     }
@@ -547,9 +563,9 @@ export function App() {
                 />
                 {native ? (
                   <div className="playRow">
-                    <button onClick={() => nav('buddy')}>
+                    <button onClick={() => nav(meeting ? 'people' : 'buddy')}>
                       <img src={outfits[look]} alt="" />
-                      堆雪人
+                      {meeting ? '相约中' : '堆雪人'}
                     </button>
                     <button className="parkLink" aria-label="雪人乐园" onClick={() => nav('park')}>
                       <Campfire size={17} weight="fill" />
@@ -606,10 +622,18 @@ export function App() {
             {panel && (
               <section className="drawer" aria-label={titles[panel]}>
                 <div className="drawerHead">
-                  <button onClick={() => nav(panel === 'growth' ? 'park' : '')} aria-label="返回">
+                  <button
+                    onClick={() => nav(panel === 'growth' ? 'park' : panel === 'people' ? 'buddy' : '')}
+                    aria-label="返回"
+                  >
                     <ArrowLeft />
                   </button>
                   <h2>{panel === 'calendar' && weekly ? '一周灯火' : titles[panel]}</h2>
+                  {panel === 'buddy' && native && (
+                    <button className="drawMore" onClick={() => nav('people')}>
+                      雪人生活
+                    </button>
+                  )}
                   {panel === 'buddy' && native && (
                     <button className="drawMore" onClick={() => nav('park')}>
                       <Campfire size={16} />
@@ -752,6 +776,23 @@ export function App() {
                     }}
                   />
                 )}
+                {panel === 'people' && native && (
+                  <People
+                    roster={roster}
+                    meeting={meeting}
+                    slot={slot}
+                    cfg={cfg}
+                    change={change}
+                    send={send}
+                    portraits={outfits}
+                    Toggle={Toggle}
+                    available={(free || t.phase === 'rest') && !match[0]}
+                    build={(i) => {
+                      sculpt(9, i)
+                      nav('buddy')
+                    }}
+                  />
+                )}
                 {panel === 'buddy' && native && (
                   <div className="workshop">
                     <div className="family">
@@ -843,7 +884,11 @@ export function App() {
                     </div>
                     <div className="buddyActions">
                       {stage > 0 && (
-                        <button className="knock" onClick={() => sculpt(5)}>
+                        <button
+                          className="knock"
+                          title="推倒会清除这位雪人的名字和友谊"
+                          onClick={() => sculpt(5)}
+                        >
                           推倒
                         </button>
                       )}
@@ -1096,7 +1141,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.12.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.13.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

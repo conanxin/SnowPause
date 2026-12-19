@@ -1,4 +1,4 @@
-// SnowPause 0.12.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.13.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -140,6 +140,9 @@ static void menu(void) {
         AppendMenuW(m, MF_STRING, 6, L"试玩 15 秒");
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
+    AppendMenuW(m, MF_STRING, 15, L"雪人生活…");
+    if (neighbors.current.kind)
+        AppendMenuW(m, MF_STRING, 16, L"结束相约");
     AppendMenuW(m, MF_STRING, 12, L"雪人乐园…");
     if (!snow.phase || snow.phase == 3)
         AppendMenuW(m, MF_STRING, 14, L"开始森林漫游");
@@ -171,6 +174,12 @@ static void menu(void) {
     }
     if (id == 8)
         buddyAction(10, 0);
+    if (id == 15) {
+        showPanel(TRUE);
+        post(L"people");
+    }
+    if (id == 16)
+        peopleCommand(L"meet stop");
     if (id == 9) {
         showPanel(TRUE);
         post(L"winter");
@@ -194,7 +203,7 @@ static void menu(void) {
         PostMessageW(panel, WM_CLOSE, 0, 0);
 }
 static void command(LPCWSTR msg) {
-    if (reminderCommand(msg))
+    if (peopleCommand(msg) || reminderCommand(msg))
         return;
     if (!wcsncmp(msg, L"recap ", 6)) {
         if (!wcscmp(msg + 6, L"stop")) {
@@ -542,9 +551,11 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == PARK_FRAME)
             matchFrame();
         if (a == FOREST_FRAME && park.animated && !park.game.mode) {
-            if (recap.count &&
-                (GetTickCount64() - recap.start >= (ULONGLONG)(recap.index + 1) * RECAP_DAY_MS ||
-                 fullOn(focusMonitor())))
+            if (neighbors.current.kind)
+                scenePulse(0);
+            else if (recap.count &&
+                     (GetTickCount64() - recap.start >= (ULONGLONG)(recap.index + 1) * RECAP_DAY_MS ||
+                      fullOn(focusMonitor())))
                 scenePulse(0);
             else if (park.previewUntil && (GetTickCount64() >= park.previewUntil || fullOn(focusMonitor())))
                 scenePulse(1);
@@ -563,6 +574,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
                 redrawFamily();
             if (screenMode == 1 && snow.phase && focusMonitor() != lastFocus)
                 schedule();
+            scheduleMeeting(GetTickCount64(), clockHour());
             autoWalkPulse();
             buddyPulse();
             lookAround();
@@ -579,6 +591,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == WTS_SESSION_LOCK) {
             locked = TRUE;
             endMatch();
+            scheduleMeeting(GetTickCount64(), clockHour());
             autoWalkPulse();
             buddyPulse();
             scenePulse(1);
@@ -588,6 +601,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (a == WTS_SESSION_UNLOCK) {
             locked = FALSE;
             presentCard();
+            scheduleMeeting(GetTickCount64(), clockHour());
             autoWalkPulse();
             buddyPulse();
             scenePulse(1);
@@ -595,8 +609,15 @@ static LRESULT CALLBACK panelProc(HWND w, UINT m, WPARAM a, LPARAM b) {
         }
         return 0;
     case WM_POWERBROADCAST:
-        if (a == PBT_APMSUSPEND)
+        if (a == PBT_APMSUSPEND) {
+            // Sleep advances GetTickCount64 even when no frame has been shown.
+            peopleCommand(L"meet stop");
             post(L"suspend");
+        } else if (a == PBT_APMRESUMEAUTOMATIC) {
+            ULONGLONG earliest = GetTickCount64() + 30000;
+            if (neighbors.next < earliest)
+                neighbors.next = earliest;
+        }
         return TRUE;
     case TRAY:
         if (b == WM_LBUTTONUP || b == NIN_BALLOONUSERCLICK)

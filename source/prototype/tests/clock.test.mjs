@@ -257,3 +257,27 @@ test('all five permanent milestones and no cap on completed rounds', () => {
     assert.equal(v.next === null, level === 5)
   }
 })
+import { decodeRoster, validName, awake, friendship } from '../src/relationships.js'
+test('profile round trip with spaces, CJK names and all six friendships', () => {
+  const s = decodeRoster('roster 17 0|2 0 0 0 初雪|2 1 1 1 松 果|2 2 2 2 冬青|1 0 0 1 阿白|1|2|3|4|5|6')
+  assert.equal(s.people[1].name, '松 果')
+  assert.equal(s.bonds[3][2], 6)
+  assert.equal(s.bonds[1][3], 5)
+  assert.equal(s.bonds[3][0], 3)
+  assert.deepEqual(s.bonds[1], [1, 0, 4, 5])
+  assert.equal(decodeRoster('roster 17 0'), null)
+  for (const n of ['冬青', '雪 ❄', '⛄', '林间落雪']) assert(validName(n))
+  for (const n of ['', 'a|b', 'abcdefgh9', '\ud800', 'a\nb']) assert(!validName(n))
+})
+test('friendship levels and separate schedules include an overnight shift', () => {
+  assert.equal(p.social, false)
+  assert.deepEqual([0, 1, 2, 4, 5, 20].map(friendship), ['初识', '熟人', '好友', '好友', '挚友', '挚友'])
+  for (const [i, yes, no] of [
+    [0, [6, 19], [5, 20]],
+    [1, [8, 21], [7, 22]],
+    [2, [11, 23, 0], [1, 10]],
+  ]) {
+    for (const h of yes) assert(awake(i, h))
+    for (const h of no) assert(!awake(i, h))
+  }
+})

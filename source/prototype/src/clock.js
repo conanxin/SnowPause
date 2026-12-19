@@ -18,6 +18,7 @@ export const defaults = {
   groveSpot: 0,
   autoPlay: false,
   autoWalk: false,
+  social: false,
   lights: true,
   sceneSize: 100,
   lively: true,

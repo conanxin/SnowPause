@@ -1,7 +1,7 @@
 // Run without Win32. Exercise real game clocks and the layered-window pixel format.
 #include <assert.h>
 #include <stdio.h>
-#include "hamlet.h"
+#include "social.h"
 
 static Outing game(int n) {
     return (Outing){.mode = n, .lastAction = -10, .guest = {{2, 1, 3, 1}, {3, 2, 2, 2}}};
@@ -151,6 +151,26 @@ static void images(int width) {
             }
         }
     }
+    for (int k = 1; k <= 3; k++)
+        for (int pair = 0; pair < 2; pair++) {
+            Encounter e = {.kind = k,
+                           .slot = {pair ? 3 : 0, pair ? 1 : 3},
+                           .nature = {k % 3, (k + 1) % 3},
+                           .bond = pair ? 5 : 0,
+                           .guest = {{pair ? 2 : 3, 0, 2, 1}, {3, 1, 1, 0}}};
+            for (int j = 0; j <= 24; j++) {
+                memset(c.px, 0, n * 4);
+                encounterFrame(&c, &actor, &e, j * .5f);
+                int covered = 0;
+                for (size_t i = 0; i < n; i++) {
+                    if (c.px[i])
+                        covered++;
+                    for (int ch = 0; ch < 24; ch += 8)
+                        assert(((c.px[i] >> ch) & 255) <= (c.px[i] >> 24));
+                }
+                assert(covered > 8);
+            }
+        }
     free(base);
     free(ref);
     free(c.px);
@@ -207,6 +227,12 @@ static void journey(void) {
 int main(void) {
     assert(previewLights(0) == 1 && previewLights(2) == 4 && previewLights(4.6f) == 8 &&
            previewLights(11) == 8);
+    assert(awakeAt(0, 6) && !awakeAt(0, 20) && awakeAt(1, 8) && !awakeAt(1, 22) && awakeAt(2, 0) &&
+           !awakeAt(2, 1) && awakeAt(2, 23));
+    assert(preferredPlan(SUNNY, 0) == DROP_IN && preferredPlan(KIND, 0) == EXCHANGE &&
+           preferredPlan(QUIET, 0) == STROLL);
+    assert(preferredPlan(SUNNY, 2) != DROP_IN);
+    puts("OK: independent hours, favorite invitations, 750 encounter frames including reversed pairs");
     journey();
     catches();
     rolling();
