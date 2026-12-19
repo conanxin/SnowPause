@@ -46,6 +46,8 @@ import { Write } from './Write'
 import { album, reward } from './winter'
 import { Collection } from './Collection'
 import { record, progressForVillage } from './history'
+import { Seasons } from './Seasons'
+import { celebrate, mergeCelebrations, occasion, residentsAt, seasonOf } from './seasons'
 import { Diary } from './Diary'
 import { journalFrom } from './diary'
 import { People } from './People'
@@ -70,6 +72,7 @@ const contrasts = ['轻柔', '清晰', '醒目']
 const titles = {
   park: '雪人乐园',
   growth: '村庄成长',
+  seasons: '村庄四季与节日',
   people: '雪人生活',
   journal: '村庄日记',
   calendar: '专注日历',
@@ -120,7 +123,26 @@ export function App() {
   const [editions, setEditions] = useState([0, 0, 0, 0])
   const [journalError, setJournalError] = useState(false)
   const [opened, setOpened] = useState(() => load('sp-opened-letters', {}))
-  const diary = useMemo(() => journalFrom(rows), [rows])
+  const [roster, setRoster] = useState(null)
+  const [birthdays, setBirthdays] = useState(() => load('sp-birthdays', {}))
+  const [celebrations, setCelebrations] = useState(() => load('sp-celebrations', {}))
+  const locals = useMemo(() => residentsAt(roster, editions), [roster, editions])
+  const diary = useMemo(() => mergeCelebrations(journalFrom(rows), celebrations), [rows, celebrations])
+  const season = seasonOf(day.date)
+  const holiday =
+    occasion(day.date) || (diary.specials.some((d) => d.date === day.date && d.kind === 4) ? 4 : 0)
+  useEffect(() => {
+    if (native) setCelebrations((old) => celebrate(old, day.date, locals, birthdays))
+  }, [day.date, locals, birthdays])
+  useEffect(() => {
+    if (native) save('sp-celebrations', celebrations)
+  }, [celebrations])
+  useEffect(() => send('season ' + season + ' ' + holiday), [season, holiday])
+  function mark(id, md) {
+    const next = { ...birthdays, [id]: md }
+    setBirthdays(next)
+    save('sp-birthdays', next)
+  }
   const mail = diary.letters.some((l) => !opened[l.id])
   const [returnTo, setReturnTo] = useState('')
   function readLetter(id) {
@@ -128,7 +150,6 @@ export function App() {
     setOpened(next)
     save('sp-opened-letters', next)
   }
-  const [roster, setRoster] = useState(null)
   const [meeting, setMeeting] = useState(null)
   useEffect(() => send('social ' + Number(!!cfg.social)), [cfg.social])
   const [friends, setFriends] = useState([0, 0, 0])
@@ -263,6 +284,10 @@ export function App() {
     }
     if (typeof k === 'string' && k.startsWith('residents ')) {
       setEditions(k.slice(10).split(' ').map(Number))
+      return
+    }
+    if (k === 'seasons') {
+      if (!writing) nav('seasons')
       return
     }
     if (k === 'journal') {
@@ -661,6 +686,12 @@ export function App() {
                     日记{mail && <i className="mailDot" title="有新信" />}
                   </button>
                 )}
+                {native && (
+                  <button className="seasonLink" aria-label="村庄四季与节日" onClick={() => nav('seasons')}>
+                    <TreeEvergreen weight="duotone" />
+                    四季
+                  </button>
+                )}
                 {free ? (
                   <button onClick={() => begin(true)}>
                     <FastForward weight="fill" />
@@ -693,6 +724,17 @@ export function App() {
                     <ArrowLeft />
                   </button>
                   <h2>{panel === 'calendar' && weekly ? '一周灯火' : titles[panel]}</h2>
+                  {panel === 'seasons' && (
+                    <button className="drawMore" onClick={() => nav('journal')}>
+                      <BookOpenText size={16} />
+                      村庄日记{mail && <i className="mailDot" />}
+                    </button>
+                  )}
+                  {panel === 'journal' && (
+                    <button className="drawMore" onClick={() => nav('seasons')}>
+                      四季
+                    </button>
+                  )}
                   {panel === 'people' && native && (
                     <button className="drawMore" onClick={() => nav('journal')}>
                       <BookOpenText size={16} />
@@ -756,6 +798,21 @@ export function App() {
                     send={send}
                     canPlay={free || t.phase === 'rest'}
                     Toggle={Toggle}
+                  />
+                )}
+                {panel === 'seasons' && native && (
+                  <Seasons
+                    date={day.date}
+                    season={season}
+                    holiday={holiday}
+                    people={locals}
+                    birthdays={birthdays}
+                    mark={mark}
+                    send={send}
+                    go={nav}
+                    cfg={cfg}
+                    change={change}
+                    available={(free || t.phase === 'rest') && !match[0] && !meeting}
                   />
                 )}
                 {panel === 'growth' && native && (
@@ -1229,7 +1286,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.14.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.15.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

@@ -19,8 +19,14 @@ import {
   Coffee,
   ArrowRight,
   Stamp,
+  Star,
+  Hourglass,
+  LightbulbFilament,
+  Cake,
 } from '@phosphor-icons/react'
 import { daysInBook, describe, forResident, keepsakes, exampleBook, who, outings, shortDate } from './diary'
+import { seasonOf, scenes, specialGifts, specialLetter } from './seasons'
+import { scenePicture } from './Seasons'
 import { friendship } from './relationships'
 import './diary.css'
 import visit from './visit1.webp'
@@ -31,6 +37,7 @@ import village from './grow5.webp'
 const icons = [null, House, Gift, Footprints, TreeEvergreen]
 const art = [village, visit, exchange, stroll, woods]
 const objects = [BellSimple, BookmarkSimple, TreeEvergreen, Jar, MusicNotes, Coffee, Lightbulb, Snowflake]
+const specialsIcons = [Star, Hourglass, LightbulbFilament, Cake]
 const tabs = [
   ['日记', BookOpenText],
   ['礼物', Gift],
@@ -41,7 +48,7 @@ function Letter({ letter, close }) {
     <article className="letterPage">
       <div className="postmark">
         <span>
-          {shortDate(letter.date)} · {letter.time.slice(0, 5)}
+          {shortDate(letter.date)} · {letter.special ? '节日来信' : letter.time.slice(0, 5)}
         </span>
         <Stamp size={30} weight="duotone" />
       </div>
@@ -71,13 +78,16 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
   for (const [id, name] of archive.names)
     if (!residents.has(id)) residents.set(id, name + (demo ? '' : ' · 旧友'))
   const data = useMemo(() => forResident(archive, person), [archive, person])
+  const specialDays = data.specials || []
   const dates = useMemo(
-    () => daysInBook(data.events, person || demo ? null : days, today),
-    [data.events, person, demo, days, today],
+    () => daysInBook([...data.events, ...specialDays], person || demo ? null : days, today),
+    [data, person, demo, days, today],
   )
   const date = dates.includes(cursor) ? cursor : today
   const idx = dates.indexOf(date)
   const events = data.events.filter((e) => e.date === date)
+  const todayExtras = specialDays.filter((e) => e.date === date)
+  const cover = todayExtras[0]
   const page = events[0],
     focus = !demo && !person && days[date]
   const unseen = (l) => !demo && !opened[l.id]
@@ -106,11 +116,19 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
   const mark = tab === 1 ? data.gifts.length : tab === 2 ? data.letters.length : events.length
   const items = tab === 1 ? data.gifts : data.letters
   const letterCount = data.letters.length
-  const heading = page
-    ? ['', '门前的热可可', '两份冬日礼物', '雪地里的两行脚印', '沿着林间小路'][page.kind]
-    : focus
-      ? '村里的灯亮了'
-      : '等一行新脚印'
+  const heading = cover
+    ? scenes[cover.kind + 3]
+    : page
+      ? [
+          '',
+          '门前的热可可',
+          !demo && seasonOf(date) ? '两份小礼物' : '两份冬日礼物',
+          !demo && seasonOf(date) ? '并肩散步' : '雪地里的两行脚印',
+          '沿着林间小路',
+        ][page.kind]
+      : focus
+        ? '村里的灯亮了'
+        : '等一行新脚印'
   return (
     <div className="villageBook">
       <div className="diaryFilter">
@@ -183,7 +201,16 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
         {tab === 0 && (
           <>
             <div className="diaryArt">
-              <img src={art[page?.kind || 0]} alt="" />
+              <img
+                src={
+                  cover
+                    ? scenePicture(cover.kind + 3)
+                    : !demo && seasonOf(date)
+                      ? scenePicture(seasonOf(date))
+                      : art[page?.kind || 0]
+                }
+                alt=""
+              />
               <strong>{heading}</strong>
               {focus && (
                 <span>
@@ -191,7 +218,31 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
                 </span>
               )}
             </div>
-            {!page && (
+            {todayExtras.map((entry) => {
+              const l = specialLetter(entry),
+                Icon = specialsIcons[entry.kind - 1]
+              return (
+                <div className="storyRow" key={entry.id}>
+                  <div className="storyIcon">
+                    <Icon size={22} weight="duotone" />
+                  </div>
+                  <div>
+                    <div className="storyLine">
+                      <b>{entry.person ? entry.person.name + '的生日' : scenes[entry.kind + 3]}</b>
+                      <button onClick={() => read(l)}>
+                        <EnvelopeSimple size={15} />
+                        {unseen(l) ? '读新信' : '读信'}
+                      </button>
+                    </div>
+                    <p>
+                      {l.from.name}寄来了一份{specialGifts[entry.kind - 1]}。
+                    </p>
+                    <small>节日限定 · {l.subject}</small>
+                  </div>
+                </div>
+              )
+            })}
+            {!page && !cover && (
               <div className="bookEmpty">
                 <b>{focus ? '今天的专注已记下' : '今天还没有同行的故事'}</b>
                 <p>
@@ -208,6 +259,11 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
                   {!demo && !book.events.length && <button onClick={sample}>试读示例日记</button>}
                 </div>
               </div>
+            )}
+            {cover && !demo && !book.events.length && (
+              <button className="sampleLink" onClick={sample}>
+                试读示例日记
+              </button>
             )}
             {events.slice(0, limit).map((e) => {
               const Icon = icons[e.kind]
@@ -243,9 +299,11 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
         {tab === 1 && (
           <>
             <div className="shelfText">
-              <b>{person ? '收到的礼物' : '全村礼物架'}</b>
+              <b>{person ? '相关礼物' : '全村礼物架'}</b>
               <span>
-                收集了 {new Set(items.map((g) => g.item)).size} / {keepsakes.length} 种
+                常规 {new Set(items.filter((g) => !g.special).map((g) => g.item)).size}/{keepsakes.length}
+                　限定 {new Set(items.filter((g) => g.special).map((g) => g.item)).size}/
+                {specialGifts.length}
               </span>
             </div>
             {!items.length && (
@@ -262,7 +320,7 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
             )}
             <div className="giftShelf">
               {items.slice(0, limit).map((g) => {
-                const Icon = objects[g.item]
+                const Icon = (g.special ? specialsIcons : objects)[g.item]
                 return (
                   <button
                     key={g.id}
@@ -276,7 +334,7 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
                       <Icon weight="duotone" size={36} />
                       <StarFour size={10} weight="fill" />
                     </div>
-                    <b>{keepsakes[g.item]}</b>
+                    <b>{g.special ? '限定 · ' + specialGifts[g.item] : keepsakes[g.item]}</b>
                     <span>
                       {g.from.name} 送给 {g.to.name}
                     </span>

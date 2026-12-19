@@ -9,7 +9,36 @@ static void glow(Art *c, float x, float y, float r, unsigned rgb) {
         oval(c, x, y, r * t, r * t, rgb, rgb, .155f * (1 - .69f * t));
     }
 }
+// Group foliage around the ends of the branches, leaving a gap below the crown.
+static void broadleaf(Art *c, float x, float y, float k, unsigned seed) {
+    const int s = c->season;
+    const unsigned shade[] = {0, 0x9c4562, 0x105548, 0xa1342d}, mid[] = {0, 0xf18cae, 0x269865, 0xf36a24},
+                   sun[] = {0, 0xffe8ea, 0xa8df60, 0xffd157};
+    stroke(c, x, y, x, y - 76 * k, 4 * k, 0x64384a);
+    stroke(c, x - 1, y, x - 1, y - 70 * k, 1.35f * k, 0xb76c4d);
+    for (int j = 0; j < 7; j++) {
+        float side = j % 2 ? -1 : 1;
+        float u = x + side * (j == 6 ? 0 : (24 - 2 * j)) * k, v = y - (48 + 8 * j) * k;
+        stroke(c, x, y - (23 + 7 * j) * k, u, v, 2.3f * k, 0x683843);
+        stroke(c, x, y - (26 + 7 * j) * k, u, v - 4 * k, 1 * k, 0xbd754e);
+        unsigned highlight = (s == 3 && ((int)x + j) % 3 == 1) ? 0xff8a31 : sun[s];
+        oval(c, u, v, 21 * k, 18 * k, mid[s], shade[s], 1);
+        for (int i = 0; i < 15; i++) {
+            float a = i * 2.4f + seed + j * 1.8f;
+            float dx = cosf(a) * (12 + (i % 4) * 1.8f), dy = sinf(a) * 13;
+            float r = (7 + 2 * cosf(2 * a)) * k;
+            unsigned tint =
+                mixRGB(mid[s], highlight, clamp01(.42f - .025f * (dy + dx * .50f) + .15f * sinf(i * 4)));
+            oval(c, u + dx * k, v + dy * k, r, r * .94f, tint, dy > 7 ? shade[s] : mid[s], 1);
+            oval(c, u + (dx - 1) * k, v + (dy - 3) * k, 1.8f * k, 1.3f * k, highlight, mid[s], .9f);
+        }
+    }
+}
 static void spruce(Art *c, float x, float y, float k, int lights, unsigned tick) {
+    if (c->season) {
+        broadleaf(c, x, y, k, tick);
+        return;
+    }
     stroke(c, x, y, x, y - 82 * k, 4 * k, 0x694734);
     for (int row = 0; row < 5; row++) {
         float cy = y - (15 + row * 17) * k, w = (39 - row * 5.9f) * k;

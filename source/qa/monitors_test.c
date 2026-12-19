@@ -214,6 +214,23 @@ static void forestTest(void) {
     command(L"growth 2");
     command(L"growth 7");
     command(L"growth 31");
+    command(L"season 3 4");
+    command(L"season 9 0");
+    assert(park.season == 3 && park.holiday == 4);
+    command(L"sight 1 7");
+    assert(!park.tour);
+    for (int i = 0; i < 8; i++) {
+        wchar_t choice[] = L"sight 0 0";
+        choice[6] += i <= 3 ? i : 0;
+        choice[8] += i <= 3 ? 0 : i - 3;
+        command(choice);
+        assert(park.animated && park.tour == 3 && park.tourSeason == (i <= 3 ? i : 0) &&
+               park.tourHoliday == (i <= 3 ? 0 : i - 3));
+        command(L"tour stop");
+        assert(!park.tour && park.season == 3 && park.holiday == 4 && park.growth == 2 && park.theme == 1 &&
+               park.spot == 1);
+    }
+    command(L"season 0 0");
     command(L"tour -1");
     command(L"tour 6");
     assert(park.growth == 2 && !park.tour);

@@ -1,4 +1,4 @@
-// SnowPause 0.14.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.15.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -141,6 +141,7 @@ static void menu(void) {
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
     AppendMenuW(m, MF_STRING, 15, L"雪人生活…");
+    AppendMenuW(m, MF_STRING, 18, L"村庄四季与节日…");
     AppendMenuW(m, MF_STRING, 17, L"村庄日记…");
     if (neighbors.current.kind)
         AppendMenuW(m, MF_STRING, 16, L"结束相约");
@@ -178,6 +179,10 @@ static void menu(void) {
     if (id == 15) {
         showPanel(TRUE);
         post(L"people");
+    }
+    if (id == 18) {
+        showPanel(TRUE);
+        post(L"seasons");
     }
     if (id == 17) {
         showPanel(TRUE);
@@ -229,9 +234,26 @@ static void command(LPCWSTR msg) {
     }
     if (!wcsncmp(msg, L"tour ", 5)) {
         if (msg[5] >= L'0' && msg[5] <= L'0' + GROWTH_MAX && !msg[6])
-            startTour(msg[5] - L'0');
+            startTour(msg[5] - L'0', park.season, park.holiday);
         else
             post(L"tour -1");
+        return;
+    }
+    if (!wcsncmp(msg, L"season ", 7) || !wcsncmp(msg, L"sight ", 6)) {
+        int preview = msg[1] == L'i';
+        LPCWSTR p = msg + (preview ? 6 : 7);
+        if (lstrlenW(p) != 3 || p[0] < '0' || p[0] > '3' || p[1] != ' ' || p[2] < '0' || p[2] > '4') {
+            if (preview)
+                post(L"tour -1");
+            return;
+        }
+        if (preview)
+            startTour(park.growth, p[0] - '0', p[2] - '0');
+        else {
+            park.season = p[0] - '0';
+            park.holiday = p[2] - '0';
+            scenePulse(1);
+        }
         return;
     }
     if (!wcsncmp(msg, L"growth ", 7)) {

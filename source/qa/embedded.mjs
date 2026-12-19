@@ -8,6 +8,14 @@ const dom = new JSDOM(app, {
   pretendToBeVisual: true,
   runScripts: 'outside-only',
 })
+// Keep the base fixture off holidays even on Christmas or Lunar New Year.
+const CivilDate = dom.window.Date
+let civil = [2026, 11, 19, 14, 30]
+dom.window.Date = class extends CivilDate {
+  constructor(...args) {
+    super(...(args.length ? args : civil))
+  }
+}
 const w = dom.window,
   d = w.document,
   pause = (n = 50) => new Promise((resolve) => setTimeout(resolve, n))
@@ -329,7 +337,7 @@ await check('热饮')
 await click('示例 · 返回我的日记')
 await check('0 次同行')
 assert(!profile.get('sp-opened-letters'))
-const today14 = new Date()
+const today14 = new w.Date()
 const date14 = [today14.getFullYear(), today14.getMonth() + 1, today14.getDate()].join('-')
 const entry14 = 'v1|' + date14 + '|17:05:33|2|1|3|0.0|雪 团|1|1.0|松果|2'
 await emit('diary begin')
@@ -538,5 +546,46 @@ await emit('cardStart')
 await check('专注中')
 assert.equal(JSON.parse(profile.get('sp-day')).rounds, 2)
 assert.equal(msgs.filter((m) => m === 'startedFromCard').length, 2)
+await emit('stop')
+await emit('seasons')
+await check('村庄四季与节日')
+await click('春节')
+await check('2027年2月6日')
+await click('桌面预览 · 15 秒')
+assert(msgs.includes('sight 0 3'))
+await emit('tour 1')
+await click('停止预览')
+await emit('tour 0')
+assert.deepEqual(JSON.parse(profile.get('sp-celebrations')), {})
+await click('生日')
+await click('设为生日')
+await check('今天过生日')
+assert.equal(Object.keys(JSON.parse(profile.get('sp-celebrations'))).length, 1)
+await emit('journal')
+await check('奶油蛋糕')
+await click('读新信')
+await check('多切一块蛋糕')
+await click('礼物')
+await check('限定 · 奶油蛋糕')
+for (const [date, code, gift] of [
+  [[2026, 11, 25], 1, '星顶挂饰'],
+  [[2027, 0, 1], 2, '晨光沙漏'],
+  [[2027, 1, 6], 3, '如意灯笼'],
+]) {
+  civil = date
+  await emit('pulse')
+  await check(gift)
+  assert(msgs.includes('season 0 ' + code))
+}
+assert.equal(Object.keys(JSON.parse(profile.get('sp-celebrations'))).length, 4)
+d.querySelector('.bookTabs button').click()
+await check('春节')
+await click('上一篇')
+await check('晨光沙漏')
+await click('上一篇')
+await check('星顶挂饰')
+civil = [2027, 2, 1]
+await emit('pulse')
+assert(msgs.includes('season 1 0'))
 console.log('WebView bridge simulation OK', msgs)
 dom.window.close()

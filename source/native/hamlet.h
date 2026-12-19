@@ -7,6 +7,8 @@ static const float homeScale[] = {.94f, 1.11f, .89f, 1.f};
 static void winterHomes(Art *c, int lights, int light, int tower) {
     const unsigned color[] = {0xb84732, 0x177576, 0xa86b30, 0x64529b};
     unsigned snow = light == 1 ? 0xf8fdff : light == 2 ? 0xffe4d7 : 0xd9eeff;
+    if (c->season)
+        snow = light == 3 ? 0x97a8c2 : 0xffd094;
     for (int i = 1; i < (tower ? 3 : 4); i += 2)
         spruce(c, homeX[i] - 49, 166, .74f, 0, 0);
     spruce(c, 361, 166, .91f, lights, 1);
@@ -26,15 +28,17 @@ static void winterHomes(Art *c, int lights, int light, int tower) {
             float yy = y - k * (63 - j);
             stroke(c, x - j * k, yy, x + j * k, yy, 1.35f * k, j % 5 ? wood : edge);
         }
-        for (int j = 0; j < 16; j++)
-            stroke(c, x + j * k, y - 63 * k, x + (33 + j) * k, y - 30 * k, 2.1f * k,
-                   mixRGB(snow, 0x5281bd, .25f));
+        if (!c->season)
+            for (int j = 0; j < 16; j++)
+                stroke(c, x + j * k, y - 63 * k, x + (33 + j) * k, y - 30 * k, 2.1f * k,
+                       mixRGB(snow, 0x5281bd, .25f));
         for (int d = -1; d <= 1; d += 2) {
             stroke(c, x, y - 61 * k, x + 35 * k * d, y - 26 * k, 4 * k, edge);
             stroke(c, x, y - 66 * k, x + 36 * k * d, y - 31 * k, 4.8f * k, snow);
-            for (int j = 0; j < 8; j++)
-                oval(c, x + d * j * 5 * k, y - (66 - j * 5) * k, 5 * k, (4.4f + 1.3f * sinf(j + i)) * k,
-                     0xffffff, snow, 1);
+            if (!c->season)
+                for (int j = 0; j < 8; j++)
+                    oval(c, x + d * j * 5 * k, y - (66 - j * 5) * k, 5 * k, (4.4f + 1.3f * sinf(j + i)) * k,
+                         0xffffff, snow, 1);
             float wx = x + 20 * k * d, wy = y - 17 * k;
             stroke(c, wx, wy - 2 * k, wx, wy + 2 * k, 8 * k, edge);
             stroke(c, wx, wy - 2 * k, wx, wy + 2 * k, 6 * k, lit ? 0xffca5c : 0x89bed7);

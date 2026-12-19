@@ -351,3 +351,104 @@ test('corrupt records do not hide valid memories or produce fake gifts', () => {
   for (const line of wrong) assert.equal(parseMemory(line), null)
   assert.equal(journalFrom([...wrong, visitLine]).skipped, wrong.length)
 })
+
+import {
+  seasonOf,
+  springFestival,
+  nextDate,
+  occasion,
+  birthdayDate,
+  celebrate,
+  mergeCelebrations,
+  residentsAt,
+  specialGifts,
+} from '../src/seasons.js'
+test('four seasons change only at month boundaries', () => {
+  assert.deepEqual(
+    Array.from({ length: 12 }, (_, i) => seasonOf('2026-' + (i + 1) + '-1')),
+    [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0],
+  )
+  assert.equal(seasonOf('2028-2-29'), 0)
+})
+test('festival boundaries and year rollover across multiple lunar years', () => {
+  assert.deepEqual([2025, 2026, 2027, 2028, 2029, 2030].map(springFestival), [
+    '1-29',
+    '2-17',
+    '2-6',
+    '1-26',
+    '2-13',
+    '2-3',
+  ])
+  assert.deepEqual(
+    ['2026-12-24', '2026-12-25', '2026-12-26', '2027-1-1', '2027-2-5', '2027-2-6', '2027-2-7'].map(
+      occasion,
+    ),
+    [0, 1, 0, 2, 0, 3, 0],
+  )
+  assert.equal(nextDate('2026-12-31', 2), '2027-1-1')
+  assert.equal(nextDate('2026-12-19', 3), '2027-2-6')
+  assert.equal(nextDate('2028-1-26', 3), '2028-1-26')
+})
+test('birthday calendar handles leap day and invalid dates', () => {
+  assert.equal(birthdayDate('2-29', 2028), '2-29')
+  assert.equal(birthdayDate('2-29', 2027), '2-28')
+  assert.equal(nextDate('2027-3-1', 4, '2-29'), '2028-2-29')
+  for (const d of [undefined, '0-4', '5-0', '4-31', '2-30', '12-32', '13-1'])
+    assert.equal(birthdayDate(d, 2027), null)
+})
+test('holiday without residents, no catch-up for closed days and once per year', () => {
+  let r = celebrate({}, '2026-12-26', [], {})
+  assert.deepEqual(r, {})
+  for (const d of ['2026-12-25', '2027-1-1', '2027-2-6', '2027-12-25']) {
+    r = celebrate(r, d, [], {})
+    assert.equal(r, celebrate(r, d, [], {}))
+  }
+  const j = mergeCelebrations(journalFrom([]), JSON.parse(JSON.stringify(r)))
+  assert.equal(j.events.length, 0)
+  assert.equal(j.letters.length, 4)
+  assert.deepEqual(
+    j.gifts.map((g) => specialGifts[g.item]),
+    ['星顶挂饰', '如意灯笼', '晨光沙漏', '星顶挂饰'],
+  )
+  assert.equal(j.letters[0].from.name, '知更鸟')
+  assert.deepEqual(daysInBook(j.specials, {}, '2027-12-26'), [
+    '2026-12-25',
+    '2027-1-1',
+    '2027-2-6',
+    '2027-12-25',
+    '2027-12-26',
+  ])
+})
+test('birthdays and holiday on the same day stay distinct across edits and rebuilds', () => {
+  const people = [
+      { id: '0.1', name: '栗子' },
+      { id: '1.0', name: '松果' },
+    ],
+    b = { 0.1: '1-1', '1.0': '1-1' }
+  const r = celebrate({}, '2027-1-1', people, b)
+  assert.equal(Object.keys(r).length, 3)
+  const rename = [{ id: '0.1', name: '冬青' }]
+  assert.equal(celebrate(r, '2027-1-2', rename, { 0.1: '1-2' }), r)
+  const rebuild = residentsAt(
+    {
+      people: [
+        { id: 0, state: 2, name: '新雪' },
+        { id: 1, state: 1, name: '未完成' },
+      ],
+    },
+    [2, 0],
+  )
+  assert.deepEqual(rebuild, [{ id: '0.2', name: '新雪' }])
+  assert.deepEqual(celebrate({}, '2027-1-2', rebuild, { 0.1: '1-2' }), {})
+  const j = mergeCelebrations(journalFrom([]), r)
+  assert.equal(forResident(j, '0.1').gifts[0].from.name, '栗子')
+  assert.equal(forResident(j, '0.2').letters.length, 0)
+  assert.equal(forResident(j, '1.0').specials.length, 1)
+  assert.equal(forResident(j, '0.1').events.length, 0)
+})
+test('active midnight rollover invokes the correct local holiday once', () => {
+  const { day } = advance(idle(), p, emptyDay('2026-12-31'), 0, '2027-1-1')
+  const records = celebrate({}, day.date, [], {})
+  assert.equal(Object.values(records)[0].kind, 2)
+  assert.equal(celebrate(records, day.date, [], {}), records)
+})

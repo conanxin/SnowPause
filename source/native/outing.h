@@ -17,8 +17,10 @@ static struct {
     int autoWalk, autoStarted, animated;
     // Zero means no tour. Values 1..6 preview stages 0..5 independently of saved progress.
     int growth, tour, tourLight;
+    int season, holiday, tourSeason, tourHoliday;
 } park;
 #include "neighbors.h"
+#include "almanac.h"
 // The calendar only sends lantern counts, never dates, durations or personal settings.
 // Replay uses the existing forest surface and clock, without changing park.theme or sceneRounds.
 #define RECAP_DAY_MS 6000
@@ -181,12 +183,18 @@ static BOOL showPark(void) {
                                      : hi - n,
                  area.bottom - s->rows},
           zero = {0};
+    int seasonal = theme == 3 && !recap.count;
+    int season = seasonal ? (park.tour ? park.tourSeason : park.season) : 0;
+    int event = seasonal ? (park.tour ? park.tourHoliday : park.holiday) : 0;
     if (park.dirty) {
         Art cache = *s;
         cache.px = park.backdrop;
+        cache.season = season;
         grove(&cache, theme, light, sceneLights, recap.count ? 0 : sceneRounds);
         if (theme == 3)
             villageBase(&cache, level, sceneLights, light);
+        if (seasonal)
+            annualDecor(&cache, event, sceneLights);
         park.dirty = 0;
     }
     memcpy(s->px, park.backdrop, (size_t)n * s->rows * 4);
@@ -220,7 +228,7 @@ static BOOL showPark(void) {
         if (theme == 3 && sceneLights)
             iceLights(s, bulbs, t);
         creatures(s, t, theme != 3);
-        flakes7(s, t * .55f, .64f);
+        annualAir(s, season, event, t, sceneLights);
     }
     SIZE size = {n, s->rows};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
@@ -325,12 +333,14 @@ static int allowedOn(HMONITOR monitor) {
 }
 static int playAllowed(void) { return allowedOn(focusMonitor()); }
 #include "invitations.h"
-static void startTour(int level) {
+static void startTour(int level, int season, int holiday) {
     if (level < 0 || level > GROWTH_MAX || !park.hwnd || !playAllowed() || park.game.mode) {
         post(L"tour -1");
         return;
     }
     endRecap();
+    park.tourSeason = season;
+    park.tourHoliday = holiday;
     park.tour = level + 1;
     park.tourLight = 0;
     park.previewUntil = GetTickCount64() + TOUR_MS;

@@ -2,6 +2,55 @@
 
 [项目主页](../README.md) · [版本下载](https://github.com/conanxin/SnowPause/releases) · [构建与测试](../source/BUILD.md) · [与 Snow Focus 的交互对照](COMPARISON.md)
 
+## 2026-12-19 · v0.15.0 村庄四季与节日
+
+[发行说明](https://github.com/conanxin/SnowPause/releases/tag/v0.15.0) · [与上版对比](https://github.com/conanxin/SnowPause/compare/v0.14.0...v0.15.0) · [构建与复测](../source/BUILD.md)
+
+### 看一年的村庄
+
+从「首页 → 四季」进入，或者右键托盘图标。选择左下角或右下角即可常驻。村庄会自动换季。季节与节日的按钮用于看效果，不会让日期或专注进度往前走。
+
+<p>
+<img src="seasons-spring.png" width="270" alt="三月到五月，春樱">
+<img src="seasons-summer.png" width="270" alt="六月到八月，夏萤">
+<img src="seasons-fall.png" width="270" alt="九月到十一月，秋枫">
+</p>
+
+天空、草地和树木在场景变化时重绘。飘落的花瓣、萤火虫、枫叶、灯笼和烟花复用村庄的绘制时钟。面板图片展示完整村庄，桌面按自己解锁的进度展示。专注时沿用原来的静止规则，雪间主计时器的落雪效果保持不变。
+
+### 谁给桌前的你寄来一封信
+
+| 当天 | 装饰 | 限定礼物 | 信件 |
+| --- | --- | --- | --- |
+| 12 月 25 日 | 圣诞树、彩球与礼盒 | 星顶挂饰 | 树梢的那颗星 |
+| 1 月 1 日 | 彩旗和烟花 | 晨光沙漏 | 新年的第一粒沙 |
+| 农历正月初一 | 红灯笼和烟花 | 如意灯笼 | 门前的第一盏灯 |
+| 自定的生日 | 气球和蜡烛 | 奶油蛋糕 | 多切一块蛋糕 |
+
+<p>
+<img src="seasons-lunar.png" width="270" alt="模拟春节当天的村庄">
+<img src="seasons-inbox.png" width="270" alt="知更鸟的三封来信">
+<img src="seasons-post.png" width="270" alt="春节贺信">
+</p>
+
+已有雪人的生日留给你来定。在「四季 → 生日」选一位，设置月日并保存。改名后仍过同一个生日，推倒重堆后可以另设生日。2 月 29 日在平年按 2 月 28 日庆祝。生日与公共节日重合时，村景优先显示节日装饰，信和礼物分别留下。同一年更改同一位雪人的生日不会多领蛋糕。
+
+<p>
+<img src="seasons-birthday.png" width="270" alt="为栗子保存生日">
+<img src="seasons-diary.png" width="270" alt="生日与旧日记里的交换礼物">
+<img src="seasons-letter.png" width="270" alt="栗子的生日来信">
+</p>
+
+### 实测与日期校正
+
+- 使用 Windows x64 原生窗口、WebView2 和独立测试档案。从 v0.14.0 测试数据读取两位雪人、一次同行和两件礼物。为栗子设置当天的生日，重启后蛋糕只出现一次，信保持已读，同行日志没有增加。
+- 春樱桌面预览约 15.06 秒，依次经过白天、黄昏和夜晚。左下角常驻窗口为 496 × 179，预览为 720 × 260。提前停止后，窗口回到原位置和尺寸。
+- 日期测试发现当前测试运行库对 2027 和 2030 年春节的结果与年历各差一天。按[香港天文台公历与农历日期对照表](https://www.hko.gov.hk/en/gts/time/conversion.htm)核对 2025–2040 年，直接保存月日。其他年份用系统农历。另用一份仅替换页面日期的本机测试副本依次模拟 2026 年圣诞节、2027 年元旦和春节。3 封信、3 件礼物分别进入日记，没有调整系统时钟。正式版不包含模拟日期。
+- 两个时区各通过 31 项自动化测试。用户电脑的 Node.js 也通过同一组 31 项测试。另运行了嵌入式面板交互测试、Windows 原生窗口测试和绘图测试。
+- 1 分钟托盘专注在 60.094 秒出现提醒卡，音频会话峰值 0.3484，未现场试听扬声器。
+
+Windows x64 压缩包 SHA-256 为 `c27e31513a91fb2f2899f1fbd9748e60327fcac98b602bc47e868509614f473f`。
+
 ## 2026-12-19 · v0.14.0 雪人记忆与村庄日记
 
 [发行说明](https://github.com/conanxin/SnowPause/releases/tag/v0.14.0) · [与上版对比](https://github.com/conanxin/SnowPause/compare/v0.13.0...v0.14.0) · [构建与复测](../source/BUILD.md)

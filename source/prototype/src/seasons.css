@@ -1,0 +1,189 @@
+.foot .seasonLink,
+.foot .journalEntry {
+  padding-inline: 3px;
+  font-size: 12px;
+  gap: 3px;
+  margin-right: 0;
+}
+.native .foot button {
+  white-space: nowrap;
+}
+.almanac {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-top: 11px;
+  gap: 7px;
+  font-size: 13px;
+  color: #233e5b;
+}
+.seasonHead,
+.sceneChoices,
+.occasionChoices,
+.seasonPin,
+.birthEdit > div,
+.arrival {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.seasonHead {
+  height: 21px;
+}
+.seasonHead b {
+  font-weight: 600;
+}
+.seasonHead span,
+.seasonHead button {
+  color: #42689a;
+  font-size: 12px;
+}
+.seasonArt {
+  height: 137px;
+  overflow: hidden;
+  border-radius: 16px;
+  position: relative;
+  background: linear-gradient(#0c2044, #244d80);
+}
+.seasonArt.a1 {
+  background: linear-gradient(#399ac3, #fce8d7);
+}
+.seasonArt.a3,
+.seasonArt.a7 {
+  background: linear-gradient(#564679, #e8a874);
+}
+.seasonArt img {
+  width: 100%;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+.seasonArt span {
+  position: absolute;
+  top: 9px;
+  left: 10px;
+  color: white;
+  font-weight: 600;
+  font-size: 12px;
+  background: #102348bd;
+  padding: 4px 9px;
+  border-radius: 20px;
+}
+.sceneChoices button,
+.occasionChoices button {
+  gap: 5px;
+  flex: 1;
+  font-size: 13px;
+  height: 31px;
+  border-radius: 9px;
+  border: 1px solid #d9e4f2;
+  color: #405e82;
+  background: #ffffff;
+}
+.sceneChoices button[aria-pressed='true'] {
+  background: #dfecff;
+  border-color: #94baf6;
+  color: #204f9e;
+  font-weight: 600;
+}
+.sceneChoices svg,
+.occasionChoices svg,
+.arrival svg {
+  font-size: 17px;
+}
+.sceneChoices button:nth-child(1) svg {
+  color: #c05d85;
+}
+.sceneChoices button:nth-child(2) svg {
+  color: #d08813;
+}
+.sceneChoices button:nth-child(3) svg {
+  color: #c96035;
+}
+.occasionChoices button[aria-pressed='true'] {
+  background: #ffebe6;
+  border-color: #eda894;
+  color: #9f3e27;
+  font-weight: 600;
+}
+.seasonDetail {
+  min-height: 75px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+}
+.seasonDetail p {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.arrival {
+  padding: 6px 8px;
+  background: #fff2df;
+  color: #885119;
+  border-radius: 9px;
+  width: 100%;
+  font-size: 12px;
+}
+.arrival b {
+  margin-left: auto;
+}
+.birthEdit > div {
+  flex-wrap: wrap;
+}
+.birthEdit select {
+  height: 31px;
+  font: inherit;
+  border-radius: 8px;
+  padding: 0 5px;
+  border: 1px solid #bdd0e3;
+  color: #263f57;
+  background: #fff;
+  cursor: pointer;
+}
+.birthEdit select:first-child {
+  max-width: 116px;
+  flex: 1;
+}
+.birthEdit button,
+.seasonEmpty button {
+  font-size: 13px;
+  color: #1f579f;
+  background: #e1eefe;
+  padding: 7px 10px;
+  gap: 4px;
+}
+.birthEdit small {
+  width: 100%;
+  padding-top: 6px;
+  font-size: 12px;
+}
+.seasonEmpty button {
+  margin-top: 6px;
+}
+.seasonPin .pills {
+  flex: 0 0 258px;
+  margin: 0;
+  height: 32px;
+}
+.seasonPin .pills button {
+  font-size: 12px;
+  padding: 0 3px;
+  height: auto;
+}
+.almanac > small {
+  font-size: 12px;
+  text-align: center;
+  color: #546881;
+}
+.almanac > .blue {
+  height: 41px;
+  min-height: 41px;
+  font-size: 15px;
+  width: 100%;
+  margin: 0;
+  gap: 8px;
+}

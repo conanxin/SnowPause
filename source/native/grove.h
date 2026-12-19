@@ -65,6 +65,17 @@ static void grove(Art *c, int theme, int light, int lit, int rounds) {
     unsigned fir = night ? 0x102a48 : dusk ? 0x463858 : 0x204e6e;
     unsigned white = night ? 0xc5def7 : dusk ? 0xffddd0 : 0xf2fcff;
     unsigned shade = theme == 2 ? 0x81a6d0 : dusk ? 0xcc99ac : 0x89aed5;
+    if (c->season) {
+        const unsigned turf[] = {0, 0xb9e88d, 0x79d68c, 0xffcd69}, bed[] = {0, 0x47836a, 0x267776, 0xb45b3a};
+        unsigned field = turf[c->season];
+        white = mixRGB(field, night ? 0x224375 : 0xffab76, night ? .56f : dusk ? .24f : 0);
+        shade = mixRGB(bed[c->season], 0x182954, night ? .53f : dusk ? .23f : 0);
+        peak = mixRGB(peak, bed[c->season], .32f);
+        if (!night && !dusk) {
+            top = 0x218bb9;
+            base = c->season == 3 ? 0xffdeaa : 0xd3fff3;
+        }
+    }
     float s = c->scale;
     memset(c->px, 0, (size_t)c->size * artRows(c) * 4);
     for (int i = 0; i < c->size; i++) {
@@ -144,7 +155,7 @@ static void grove(Art *c, int theme, int light, int lit, int rounds) {
         spruce(c, o + dir * 86, 196, j ? 1.14f : 1.35f, lit && theme == 0, 2);
         spruce(c, o + dir * 46, 212, .85f, 0, 0);
         spruce(c, o + dir * 118, 209, .70f, 0, 0);
-        oval(c, o + dir * 113, 214, 101, 12, 0xffffff, shade, .99f);
+        oval(c, o + dir * 113, 214, 101, 12, c->season ? white : 0xffffff, shade, .99f);
         for (int i = 0; i < 4; i++) {
             float v = o + dir * (39 + i * 32);
             stroke(c, v, 207, v, 224, 3, 0x61433b);
@@ -156,7 +167,7 @@ static void grove(Art *c, int theme, int light, int lit, int rounds) {
             }
         }
         lantern7(c, o + dir * 149, 224, .88f, lit);
-        oval(c, o + dir * 98, 227, 72, 7, 0xffffff, shade, .94f);
+        oval(c, o + dir * 98, 227, 72, 7, c->season ? white : 0xffffff, shade, .94f);
     }
     for (int i = 0; i < rounds * 2 && i < 16; i++)
         oval(c, 297 + i * 8.4f, 234 + i * .78f + (i % 2) * 3, 2.7f, 1.35f, 0x7396bb, 0xb2c7e4, .9f);

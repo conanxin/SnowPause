@@ -1,5 +1,6 @@
 // All sections are projections of the same completed events. Replaying a log
 // cannot award gifts, mint extra letters or change the focus calendar.
+import { seasonOf } from './seasons.js'
 import { validName } from './relationships.js'
 import { dateSeed, shiftDate } from './history.js'
 
@@ -80,7 +81,14 @@ function makeLetter(e, last) {
           guest.name +
           '家串门。两只杯子挨在一起，热气把窗户熏白了。走的时候，我在上面画了一扇小窗。'
         : kind === 3
-          ? '和' + guest.name + '散步回来，我回头看了看。两行脚印靠得那么近，像给雪地写了两行字。'
+          ? '和' +
+            guest.name +
+            [
+              '散步回来，我回头看了看。两行脚印靠得那么近，像给雪地写了两行字。',
+              '在樱花树下走了一会儿。回家才发现，围巾里藏着一片花瓣。',
+              '在草坡上散步，一只萤火虫一直跟着我们，直到村口。',
+              '一起踩过一地落叶。我们轮流猜，下一片叶子会落在谁的帽子上。',
+            ][seasonOf(e.date)]
           : '今天和' +
             guest.name +
             '去了一趟森林。一路上我都在想，等雪把路盖上，我们还能凭那几棵树认出回家的方向吗？'
@@ -132,8 +140,9 @@ export function journalFrom(lines) {
 export function forResident(book, person) {
   if (!person) return book
   return {
+    specials: (book.specials || []).filter((entry) => entry.person?.id === person),
     events: book.events.filter((e) => e.host.id === person || e.guest.id === person),
-    gifts: book.gifts.filter((g) => g.to.id === person),
+    gifts: book.gifts.filter((g) => g.to.id === person || (g.special && g.from.id === person)),
     letters: book.letters.filter((l) => l.from.id === person),
   }
 }
@@ -164,7 +173,15 @@ export function describe(e) {
     '',
     a + '去' + b + '家串门，一人捧了一杯热饮。',
     '',
-    a + '和' + b + '并肩走过雪地，留下两行脚印。',
+    a +
+      '和' +
+      b +
+      [
+        '并肩走过雪地，留下两行脚印。',
+        '并肩走在落樱铺满的小路上。',
+        '在开满向日葵的山坡上散步。',
+        '走过枫林，脚下落叶沙沙作响。',
+      ][seasonOf(e.date)],
     a + '和' + b + '走完了森林小径，一起回到村庄。',
   ][e.kind]
 }

@@ -9,6 +9,29 @@
 <img src="docs/dusk.png" width="390" alt="晨昏光线下的主面板">
 </p>
 
+## v0.15.0 · 村庄四季与节日
+
+点 **首页 → 四季**，选择春樱、夏萤、秋枫或冬雪，再点 **桌面预览**。15 秒里，日光会从白天过渡到黄昏，再到夜晚。喜欢这座村庄，就把它放到桌面左下角或右下角，让它跟着日期换季。
+
+<p>
+<img src="source/prototype/src/season1.webp" width="400" alt="春天的樱花树与草坡">
+<img src="source/prototype/src/season2.webp" width="400" alt="仲夏夜的向日葵和萤火虫">
+<img src="source/prototype/src/season3.webp" width="400" alt="秋日黄昏的枫树林">
+<img src="source/prototype/src/season0.webp" width="400" alt="冬夜的松林与积雪">
+</p>
+
+**圣诞节、元旦和春节**，村里会换上装饰，知更鸟会寄来一封信。打开「村庄日记」，可以找到星顶挂饰、晨光沙漏和如意灯笼。节日当天运行雪间就能收到，预览不发礼物。
+
+**给雪人过生日**，从「四季 → 生日」选中一位堆好的雪人，设好月日。到了那天，记得读读它写给你的《多切一块蛋糕》。
+
+<p>
+<img src="docs/seasons-spring.png" width="270" alt="选择春樱，预览季节">
+<img src="docs/seasons-lunar.png" width="270" alt="春节的村庄挂着红灯笼">
+<img src="docs/seasons-letter.png" width="270" alt="栗子的生日来信">
+</p>
+
+[本版开发记录与 Windows 实测](docs/DEVELOPMENT.md) · [代码变更](https://github.com/conanxin/SnowPause/compare/v0.14.0...v0.15.0)
+
 ## v0.14.0 · 雪人记忆与村庄日记
 
 **首页 → 日记** 就能翻开村里的故事。还没堆好两位雪人时，可以先点 **试读示例日记**。想留下第一篇自己的故事，点 **雪人生活 → 一起换礼物**，等两位雪人回到原位，再打开日记。
@@ -246,7 +269,7 @@
 
 ## 开发
 
-[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.13.0 至 v0.14.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.13.0...v0.14.0)
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.14.0 至 v0.15.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.14.0...v0.15.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 
