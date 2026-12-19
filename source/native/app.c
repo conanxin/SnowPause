@@ -1,4 +1,4 @@
-// SnowPause 0.13.0 — Windows x64, native tray and transparent snow layer.
+// SnowPause 0.14.0 — Windows x64, native tray and transparent snow layer.
 // The clock, sound, writing canvas and settings live in local SnowPause.html.
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -141,6 +141,7 @@ static void menu(void) {
     AppendMenuW(m, MF_STRING, 4, snow.mode == 3 ? L"显示雪景" : L"隐藏雪景");
     AppendMenuW(m, MF_STRING, 7, L"堆雪人…");
     AppendMenuW(m, MF_STRING, 15, L"雪人生活…");
+    AppendMenuW(m, MF_STRING, 17, L"村庄日记…");
     if (neighbors.current.kind)
         AppendMenuW(m, MF_STRING, 16, L"结束相约");
     AppendMenuW(m, MF_STRING, 12, L"雪人乐园…");
@@ -177,6 +178,10 @@ static void menu(void) {
     if (id == 15) {
         showPanel(TRUE);
         post(L"people");
+    }
+    if (id == 17) {
+        showPanel(TRUE);
+        post(L"journal");
     }
     if (id == 16)
         peopleCommand(L"meet stop");
@@ -357,6 +362,7 @@ static void command(LPCWSTR msg) {
         trayIcon(FALSE);
     } else if (!wcscmp(msg, L"ready")) {
         loaded = TRUE;
+        replayDiary(post);
         friendReport();
         buddyStatus();
         KillTimer(panel, 41);

@@ -281,3 +281,73 @@ test('friendship levels and separate schedules include an overnight shift', () =
     for (const h of no) assert(!awake(i, h))
   }
 })
+
+import {
+  journalFrom,
+  forResident,
+  parseMemory,
+  describe,
+  daysInBook,
+  exampleBook,
+  keepsakes,
+} from '../src/diary.js'
+const visitLine = 'v1|2026-12-19|17:05:33|2|1|3|0.0|雪 团|1|1.0|松果|2'
+test('journal logs a real pair once, no backfilled stories for earlier walks', () => {
+  const j = journalFrom([visitLine, visitLine])
+  assert.deepEqual([j.events.length, j.gifts.length, j.letters.length], [1, 2, 1])
+  assert.equal(j.events[0].bond, 3)
+  assert(j.events[0].automatic)
+  assert.match(describe(j.events[0]), /雪 团送给松果/)
+})
+test('four encounter types, two distinct keepsakes and a letter from the host', () => {
+  for (let k = 1; k <= 4; k++) {
+    const j = journalFrom([visitLine.replace('|2|1|3|', '|' + k + '|1|3|')])
+    assert(describe(j.events[0]).includes('松果'))
+    assert(j.letters[0].body.includes('松果'))
+    assert.equal(j.gifts.length, k === 2 ? 2 : 0)
+  }
+  const j = journalFrom([visitLine])
+  assert.notEqual(j.gifts[0].item, j.gifts[1].item)
+  for (const g of j.gifts) assert(j.letters[0].body.includes(keepsakes[g.item]))
+  assert.equal(forResident(j, '0.0').gifts[0].from.name, '松果')
+  assert.equal(forResident(j, '1.0').letters.length, 0)
+})
+test('renaming preserves both names and a rebuilt resident gets independent memories', () => {
+  const renamed = visitLine.replace('|3|', '|4|').replace('雪 团', '栗子')
+  const j = journalFrom([visitLine, renamed, renamed.replace('0.0', '0.1').replace('|4|', '|1|')])
+  assert.deepEqual(
+    forResident(j, '0.0').events.map((e) => e.host.name),
+    ['栗子', '雪 团'],
+  )
+  assert.equal(forResident(j, '0.1').events.length, 1)
+  assert.equal(j.letters.length, 2)
+})
+test('mail arrives on milestones, at most once per pair each day, with a specific previous memory', () => {
+  const pair = '1.0|松果|2|0.0|雪 团|1'
+  const j = journalFrom([
+    visitLine,
+    'v1|2026-12-19|18:00:00|3|0|5|' + pair,
+    'v1|2026-12-20|00:00:01|4|1|7|' + pair,
+  ])
+  assert.equal(j.letters.length, 2)
+  assert.match(j.letters[0].ending, /散步/)
+  assert.equal(j.letters[0].from.name, '松果')
+})
+test('journal navigation crosses months and combines focus-only days, skipping future days', () => {
+  const j = exampleBook('2028-3-1')
+  const calendar = { '2027-12-31': { rounds: 2, minutes: 18 }, '2028-6-2': { rounds: 1, minutes: 5 } }
+  assert.deepEqual(daysInBook(j.events, calendar, '2028-3-1'), ['2027-12-31', '2028-2-29', '2028-3-1'])
+  assert.equal(journalFrom([]).letters.length, 0)
+})
+test('corrupt records do not hide valid memories or produce fake gifts', () => {
+  const wrong = [
+    'x',
+    visitLine.replace('12-19', '2-30'),
+    visitLine.replace('17:', '25:'),
+    visitLine.replace('1.0', '0.0'),
+    visitLine.replace('v1', 'v0'),
+    visitLine.replace('雪 团', 'a|b'),
+  ]
+  for (const line of wrong) assert.equal(parseMemory(line), null)
+  assert.equal(journalFrom([...wrong, visitLine]).skipped, wrong.length)
+})

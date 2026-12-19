@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react'
 import {
+  BookOpenText,
   Snowflake,
   TreeEvergreen,
   Play,
@@ -45,6 +46,8 @@ import { Write } from './Write'
 import { album, reward } from './winter'
 import { Collection } from './Collection'
 import { record, progressForVillage } from './history'
+import { Diary } from './Diary'
+import { journalFrom } from './diary'
 import { People } from './People'
 import { decodeRoster } from './relationships'
 import { Growth } from './Growth'
@@ -68,6 +71,7 @@ const titles = {
   park: '雪人乐园',
   growth: '村庄成长',
   people: '雪人生活',
+  journal: '村庄日记',
   calendar: '专注日历',
   scene: '布置冬景',
   winter: '冬日收藏',
@@ -111,6 +115,19 @@ export function App() {
     [draft, setDraft] = useState([35, 7, 20]),
     [silent, setSilent] = useState(false)
   const [match, setMatch] = useState([0, 0, 0, 0, 0, 0])
+  const replay = useRef([])
+  const [rows, setRows] = useState([])
+  const [editions, setEditions] = useState([0, 0, 0, 0])
+  const [journalError, setJournalError] = useState(false)
+  const [opened, setOpened] = useState(() => load('sp-opened-letters', {}))
+  const diary = useMemo(() => journalFrom(rows), [rows])
+  const mail = diary.letters.some((l) => !opened[l.id])
+  const [returnTo, setReturnTo] = useState('')
+  function readLetter(id) {
+    const next = { ...opened, [id]: true }
+    setOpened(next)
+    save('sp-opened-letters', next)
+  }
   const [roster, setRoster] = useState(null)
   const [meeting, setMeeting] = useState(null)
   useEffect(() => send('social ' + Number(!!cfg.social)), [cfg.social])
@@ -161,6 +178,7 @@ export function App() {
   useEffect(() => send('repeatBell ' + Number(cfg.repeatBell)), [cfg.repeatBell])
   const change = (patch) => setCfg((old) => ({ ...old, ...patch }))
   const nav = (name) => {
+    if (name === 'journal') setReturnTo(panel === 'people' ? 'people' : '')
     if (name === 'growth') setNewPlace('')
     if (name === 'time') setDraft([...cfg.custom])
     if (name === 'calendar') setWeekly(false)
@@ -221,6 +239,36 @@ export function App() {
     }
   }
   function key(k) {
+    if (k === 'diary begin') {
+      replay.current = []
+      setJournalError(false)
+      return
+    }
+    if (k === 'diary error') {
+      setJournalError(true)
+      return
+    }
+    if (k === 'diary end') {
+      setRows(replay.current)
+      replay.current = []
+      return
+    }
+    if (typeof k === 'string' && k.startsWith('pages ')) {
+      replay.current.push(...k.slice(6).split(/\r?\n/).filter(Boolean))
+      return
+    }
+    if (typeof k === 'string' && k.startsWith('memory ')) {
+      setRows((old) => [...old, k.slice(7)])
+      return
+    }
+    if (typeof k === 'string' && k.startsWith('residents ')) {
+      setEditions(k.slice(10).split(' ').map(Number))
+      return
+    }
+    if (k === 'journal') {
+      if (!writing) nav('journal')
+      return
+    }
     if (typeof k === 'string' && k.startsWith('roster ')) {
       setRoster(decodeRoster(k))
       return
@@ -607,6 +655,12 @@ export function App() {
                   <CalendarBlank size={16} />
                   今日 {day.rounds} 轮 · {day.minutes} 分钟 <CaretRight size={12} />
                 </button>
+                {native && (
+                  <button className="journalEntry" aria-label="村庄日记" onClick={() => nav('journal')}>
+                    <BookOpenText weight="duotone" size={16} />
+                    日记{mail && <i className="mailDot" title="有新信" />}
+                  </button>
+                )}
                 {free ? (
                   <button onClick={() => begin(true)}>
                     <FastForward weight="fill" />
@@ -623,12 +677,33 @@ export function App() {
               <section className="drawer" aria-label={titles[panel]}>
                 <div className="drawerHead">
                   <button
-                    onClick={() => nav(panel === 'growth' ? 'park' : panel === 'people' ? 'buddy' : '')}
+                    onClick={() =>
+                      nav(
+                        panel === 'journal'
+                          ? returnTo
+                          : panel === 'growth'
+                            ? 'park'
+                            : panel === 'people'
+                              ? 'buddy'
+                              : '',
+                      )
+                    }
                     aria-label="返回"
                   >
                     <ArrowLeft />
                   </button>
                   <h2>{panel === 'calendar' && weekly ? '一周灯火' : titles[panel]}</h2>
+                  {panel === 'people' && native && (
+                    <button className="drawMore" onClick={() => nav('journal')}>
+                      <BookOpenText size={16} />
+                      村庄日记{mail && <i className="mailDot" />}
+                    </button>
+                  )}
+                  {panel === 'journal' && (
+                    <button className="drawMore" onClick={() => nav('people')}>
+                      雪人生活
+                    </button>
+                  )}
                   {panel === 'buddy' && native && (
                     <button className="drawMore" onClick={() => nav('people')}>
                       雪人生活
@@ -774,6 +849,19 @@ export function App() {
                       setStamp(i)
                       nav('write')
                     }}
+                  />
+                )}
+                {panel === 'journal' && native && (
+                  <Diary
+                    book={diary}
+                    roster={roster}
+                    editions={editions}
+                    days={days}
+                    today={day.date}
+                    opened={opened}
+                    readLetter={readLetter}
+                    error={journalError}
+                    visit={() => nav('people')}
                   />
                 )}
                 {panel === 'people' && native && (
@@ -1141,7 +1229,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.13.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.14.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

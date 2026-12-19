@@ -56,10 +56,12 @@ static void visitTogether(void) {
     if (friends.visits[a][b] < 999999)
         friends.visits[a][b]++;
     saveVisits(a, b);
+    rememberPair(4, friends.leader, friends.partner, park.autoStarted);
     friendReport();
 }
 static void initFriends(const wchar_t *folder) {
     swprintf(friends.file, 4096, L"%ls\\Village.ini", folder);
+    swprintf(diaryPath, 4096, L"%ls\\VillageDiary.log", folder);
     loadPeople();
     for (int a = 0; a < 4; a++)
         for (int b = a + 1; b < 4; b++) {

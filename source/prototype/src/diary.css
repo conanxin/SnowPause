@@ -1,0 +1,358 @@
+.mailDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  background: #cb4b3c;
+  flex-shrink: 0;
+}
+.villageBook {
+  flex: 1;
+  min-height: 343px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  font-size: 13px;
+  color: #1c3354;
+}
+.diaryFilter,
+.bookTabs,
+.diaryDate,
+.shelfText,
+.storyLine,
+.postmark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.diaryFilter select {
+  background: #fff;
+  color: #284873;
+  border: 1px solid #c6d7ef;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  max-width: 55%;
+  height: 32px;
+  cursor: pointer;
+}
+.diaryFilter > span,
+.shelfText span {
+  font-size: 12px;
+  color: #526886;
+}
+.sampleLink,
+.storyLine button,
+.loadBook {
+  color: #2157a5;
+  gap: 4px;
+}
+.bookTabs {
+  background: #e7eef9;
+  border-radius: 11px;
+  padding: 4px;
+  gap: 4px;
+}
+.bookTabs button {
+  height: 33px;
+  flex: 1;
+  gap: 5px;
+  color: #536784;
+}
+.bookTabs button[aria-pressed='true'] {
+  color: #194d9b;
+  background: white;
+  box-shadow: 0 1px 4px #22457921;
+  font-weight: 600;
+}
+.villageBook > small {
+  color: #af4029;
+}
+.diaryDate {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.diaryDate button {
+  height: 30px;
+  min-width: 32px;
+}
+.diaryDate button:not(:disabled):hover,
+.storyLine button:hover {
+  background: #e7effb;
+}
+.diaryDate svg {
+  font-size: 18px;
+}
+.bookScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #b0c4dd transparent;
+  overscroll-behavior: contain;
+}
+.diaryArt {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(150deg, #101f43, #23487c 60%, #497493);
+  min-height: 140px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 14px;
+  color: #fff;
+}
+.diaryArt img {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+.diaryArt strong {
+  font-size: 14px;
+  letter-spacing: 0.6px;
+}
+.diaryArt span {
+  font-size: 12px;
+  color: #dcf0ff;
+  padding-top: 1px;
+}
+.storyRow {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr);
+  gap: 11px;
+  margin: 0 3px;
+  border-bottom: 1px solid #dfe7f2;
+  padding: 13px 0 12px;
+}
+.storyRow:last-child {
+  border: none;
+}
+.storyIcon {
+  height: 35px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: #895719;
+  background: #fff0d7;
+}
+.k2 {
+  color: #aa4148;
+  background: #fde6e6;
+}
+.k3 {
+  color: #295daa;
+  background: #deecff;
+}
+.k4 {
+  color: #207561;
+  background: #dcf1e8;
+}
+.storyLine {
+  justify-content: flex-start;
+  gap: 9px;
+}
+.storyLine b,
+.shelfText b {
+  font-size: 15px;
+}
+.storyLine span,
+.storyRow small,
+.envelope small {
+  color: #5b718d;
+  font-size: 12px;
+}
+.storyLine button {
+  margin-left: auto;
+  background: #e7effb;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.villageBook p {
+  font-size: 13px;
+  line-height: 1.75;
+  margin: 4px 0;
+  color: #304868;
+  overflow-wrap: anywhere;
+}
+.bookEmpty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: 13px 12px;
+  gap: 3px;
+}
+.bookEmpty > svg {
+  margin: 36px auto 12px;
+  color: #507ab4;
+}
+.bookEmpty b {
+  font-size: 15px;
+}
+.bookEmpty p {
+  color: #526886;
+  max-width: 278px;
+  margin: 1px auto 7px;
+}
+.bookEmpty button,
+.letterPage button {
+  height: 33px;
+  gap: 5px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: #1c529f;
+  background: #e4edfb;
+}
+.bookEmpty button + button {
+  background: transparent;
+  margin-left: 5px;
+}
+.shelfText {
+  padding: 6px 0 12px;
+}
+.giftShelf {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.giftShelf button,
+.envelope {
+  background: white;
+  border: 1px solid #d6e1ef;
+  transition: border 0.14s;
+  border-radius: 13px;
+}
+.giftShelf button:hover,
+.envelope:hover {
+  border-color: #789fdc;
+}
+.giftShelf button {
+  flex-direction: column;
+  padding: 11px 8px;
+  gap: 4px;
+}
+.trinket {
+  display: grid;
+  place-items: center;
+  position: relative;
+  border: 1px solid #edc990;
+  background: #fff3d9;
+  color: #955b18;
+  border-radius: 50%;
+  height: 64px;
+  width: 64px;
+  margin: 1px 0 3px;
+}
+.trinket svg + svg {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  color: #c98823;
+}
+.t2,
+.t4 {
+  background: #dff4ee;
+  border-color: #97cabc;
+  color: #1f725e;
+}
+.t3,
+.t7 {
+  background: #e6ebfc;
+  border-color: #b2c3ef;
+  color: #4462a8;
+}
+.t5,
+.t0 {
+  background: #fff0ee;
+  border-color: #ecbbb7;
+  color: #b54543;
+}
+.giftShelf b {
+  font-size: 15px;
+}
+.giftShelf span,
+.giftShelf small,
+.envelope small {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.giftShelf span {
+  color: #4c617c;
+}
+.giftShelf small {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #295ca3;
+}
+.envelope {
+  display: flex;
+  justify-content: start;
+  text-align: left;
+  gap: 13px;
+  width: 100%;
+  padding: 15px 14px;
+  margin-bottom: 9px;
+  color: #35649e;
+}
+.envelope b {
+  color: #1e395f;
+  font-size: 15px;
+}
+.envelope span {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.letterPage {
+  padding: 16px 19px;
+  border: 1px solid #e6d6b9;
+  background:
+    repeating-linear-gradient(
+        135deg,
+        #b34c44 0 12px,
+        #fffaf0 12px 24px,
+        #34658f 24px 36px,
+        #fffaf0 36px 48px
+      )
+      top/100% 5px no-repeat,
+    #fffbf1;
+  border-radius: 12px;
+  color: #694932;
+}
+.postmark {
+  color: #986543;
+  font-size: 12px;
+}
+.letterPage h3 {
+  font-family: 'SimSun', 'Noto Serif CJK SC', serif;
+  font-size: 20px;
+  margin: 4px 0 11px;
+}
+.letterPage p,
+.signature {
+  font-size: 14px;
+  color: #513a2b;
+  line-height: 1.85;
+  margin: 8px 0;
+  user-select: text;
+}
+.signature {
+  text-align: right;
+  font-size: 13px;
+}
+.letterPage button {
+  background: #f5e7cf;
+  color: #784e28;
+}
+.loadBook {
+  width: 100%;
+  padding: 11px;
+}

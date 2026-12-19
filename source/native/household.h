@@ -45,6 +45,7 @@ static int bondCount(int a, int b) {
     int lo = min(a, b), hi = max(a, b);
     return friends.visits[lo][hi] + neighbors.outings[lo][hi];
 }
+#include "diary.h"
 static void writeOutings(int a, int b) {
     if (!friends.file[0])
         return;
@@ -54,6 +55,7 @@ static void writeOutings(int a, int b) {
     WritePrivateProfileStringW(L"Visits", key, neighbors.outings[a][b] ? value : NULL, friends.file);
 }
 static void loadPeople(void) {
+    readGenerations();
     for (int i = 0; i < 4; i++) {
         Biography b = {0};
         if (!resident(i) || !GetPrivateProfileStructW(L"People", slotNames[i], &b, sizeof b, friends.file) ||
@@ -71,6 +73,7 @@ static void loadPeople(void) {
 static void roster(void) {
     if (!loaded || quitting)
         return;
+    generationsReport();
     wchar_t msg[360] = {0};
     int at = 0;
     at = swprintf(msg, 360, L"roster %d %d", clockHour(), tucked);
@@ -125,6 +128,7 @@ static void finishMeeting(int complete) {
         if (neighbors.outings[a][b] < 999999)
             neighbors.outings[a][b]++;
         writeOutings(a, b);
+        rememberPair(e->kind, e->slot[0], e->slot[1], neighbors.automatic);
     }
     e->kind = 0;
     park.dirty = 1;
@@ -144,6 +148,7 @@ static void finishMeeting(int complete) {
 static void resetPerson(int i) {
     if (neighbors.current.kind && (neighbors.current.slot[0] == i || neighbors.current.slot[1] == i))
         finishMeeting(0);
+    retireIdentity(i);
     neighbors.people[i] = originalProfile(i);
     if (friends.file[0])
         WritePrivateProfileStringW(L"People", slotNames[i], NULL, friends.file);

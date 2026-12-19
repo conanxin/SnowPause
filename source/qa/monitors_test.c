@@ -114,6 +114,21 @@ static void alarmTest(void) {
     reminder.window = NULL;
     puts("OK: native deadline, cancellation, long break, duplicate signals, silent, fullscreen deferral");
 }
+static int pageCount, readError;
+static wchar_t lines[2048];
+static void collectDiary(LPCWSTR s) {
+    if (!wcscmp(s, L"diary begin")) {
+        lines[0] = 0;
+        pageCount = readError = 0;
+    }
+    if (!wcscmp(s, L"diary error"))
+        readError++;
+    if (!wcsncmp(s, L"pages ", 6)) {
+        pageCount++;
+        if (wcslen(lines) + wcslen(s + 6) < 2048)
+            wcscat(lines, s + 6);
+    }
+}
 static void forestTest(void) {
     makePark();
     assert(park.hwnd && (GetWindowLongPtrW(park.hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT));
@@ -288,6 +303,11 @@ static void forestTest(void) {
     wchar_t dir[MAX_PATH], tmp[MAX_PATH];
     assert(GetTempPathW(MAX_PATH, dir) && GetTempFileNameW(dir, L"snp", 0, tmp));
     wcscpy(friends.file, tmp);
+    wchar_t scratch[MAX_PATH];
+    assert(GetTempFileNameW(dir, L"d14", 0, scratch));
+    wcscpy(diaryPath, scratch);
+    replayDiary(collectDiary);
+    assert(!pageCount && !readError);
     friends.visits[0][1] = 2;
     saveVisits(0, 1);
     loadPeople();
@@ -310,6 +330,9 @@ static void forestTest(void) {
     meetingStep(neighbors.start + 12000);
     meetingStep(neighbors.start + 13000);
     assert(!neighbors.current.kind && !onStage && bondCount(1, 0) == 3);
+    replayDiary(collectDiary);
+    assert(!readError && pageCount == 1 && wcsstr(lines, L"|2|0|3|0.0|雪 团|1|1.0|小松|0"));
+    assert(wcschr(lines, L'\n') == wcsrchr(lines, L'\n'));
     ULONGLONG cooldown = neighbors.next;
     command(L"social 1");
     scheduleMeeting(cooldown - 1, 15);
@@ -377,6 +400,32 @@ static void forestTest(void) {
     loadPeople();
     assert(!wcscmp(neighbors.people[0].name, L"小雪") && bondCount(0, 1) == 0 &&
            !wcscmp(neighbors.people[1].name, L"小松"));
+    replayDiary(collectDiary);
+    assert(pageCount == 1 && !readError && wcschr(lines, L'\n') == wcsrchr(lines, L'\n'));
+    assert(generation[0] == 1 && generation[1] == 0);
+    assert(setProfile(L"0 0 2 新雪"));
+    assert(beginMeeting(DROP_IN, 1, 0, 0, 1));
+    meetingStep(neighbors.start + MEETING_MS);
+    scenePulse(1);
+    friends.leader = 0;
+    friends.partner = 1;
+    visitTogether();
+    replayDiary(collectDiary);
+    assert(wcsstr(lines, L"|1|1|1|1.0|小松|0|0.1|新雪|0"));
+    assert(wcsstr(lines, L"|4|0|2|0.1|新雪|0|1.0|小松|0"));
+    assert(wcsstr(lines, L"|0.0|雪 团|1|1.0|小松|0"));
+    FILE *log = _wfopen(diaryPath, L"ab");
+    assert(log);
+    fputs("\xff\n", log);
+    for (int i = 0; i < 420; i++)
+        fputs("v1|2026-12-19|12:00:00|1|0|1|0.1|A|1|1.0|B|2\n", log);
+    fclose(log);
+    replayDiary(collectDiary);
+    assert(readError == 1 && pageCount >= 3);
+    assert(DeleteFileW(diaryPath));
+    diaryPath[0] = 0;
+    puts("OK: native diary, Chinese names, snapshot after rebuild, once, automatic, walk, chunked replay, "
+         "damaged row");
     assert(DeleteFileW(tmp));
     friends.file[0] = 0;
     puts("OK: profiles, migration, all meetings, exactly once, stop, demo, lock, focus, tour, schedules, "
