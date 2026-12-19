@@ -24,7 +24,7 @@ import {
   LightbulbFilament,
   Cake,
 } from '@phosphor-icons/react'
-import { daysInBook, describe, forResident, keepsakes, exampleBook, who, outings, shortDate } from './diary'
+import { daysInBook, describe, forResident, keepsakes, exampleBook, who, outings, shortDate, moment } from './diary'
 import { seasonOf, scenes, specialGifts, specialLetter } from './seasons'
 import { scenePicture } from './Seasons'
 import { friendship } from './relationships'
@@ -278,6 +278,7 @@ export function Diary({ book, roster, editions, days, today, opened, readLetter,
                       <span>
                         {e.time.slice(0, 5)}
                         {e.automatic ? ' · 自动' : ''}
+                        {moment(e) ? ' · ' + moment(e) : ''}
                       </span>
                       {e.letter && (!person || e.letter.from.id === person) && (
                         <button onClick={() => read(e.letter)}>

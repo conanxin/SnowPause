@@ -3,6 +3,8 @@
 #pragma once
 #include <errno.h>
 static wchar_t diaryPath[4096];
+// The village weather when a pair finished (0..4), or -1 before the panel has said.
+static int villageSky = -1;
 static unsigned generation[BUDDY_COUNT];
 
 static void readGenerations(void) {
@@ -31,10 +33,14 @@ static void rememberPair(int kind, int a, int b, int automatic) {
     GetLocalTime(&t);
     wchar_t msg[192];
     Biography x = neighbors.people[a], y = neighbors.people[b];
+    // v2 appends the weather as one optional field. Ids and every v1 field are unchanged.
     int len =
-        swprintf(msg, 192, L"memory v1|%04u-%u-%u|%02u:%02u:%02u|%d|%d|%d|%d.%u|%ls|%d|%d.%u|%ls|%d", t.wYear,
-                 t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, kind, !!automatic, bondCount(a, b), a,
-                 generation[a], x.name, x.nature, b, generation[b], y.name, y.nature);
+        swprintf(msg, 192, L"memory v%d|%04u-%u-%u|%02u:%02u:%02u|%d|%d|%d|%d.%u|%ls|%d|%d.%u|%ls|%d",
+                 villageSky >= 0 ? 2 : 1, t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, kind,
+                 !!automatic, bondCount(a, b), a, generation[a], x.name, x.nature, b, generation[b], y.name,
+                 y.nature);
+    if (len > 0 && villageSky >= 0)
+        len += swprintf(msg + len, 192 - len, L"|%d", villageSky);
     char line[512];
     int n = len > 7 ? WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, msg + 7, len - 7, line,
                                           sizeof(line) - 1, NULL, NULL)

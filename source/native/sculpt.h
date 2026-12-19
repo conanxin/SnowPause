@@ -14,6 +14,7 @@ typedef struct {
     int rows;               // zero on the square snowman and cabin canvases
     float lean, reach, arm; // optional shift, inside arm direction, hand lift
     int season;             // Cached village surface only. 0 winter, 1 spring, 2 summer, 3 autumn.
+    int moon;               // Cached village night only. 0 classic full moon, else phase 1..100.
 } Art;
 static int artRows(const Art *c) { return c->rows ? c->rows : c->size; }
 static float clamp01(float n) { return fminf(1.f, fmaxf(0.f, n)); }

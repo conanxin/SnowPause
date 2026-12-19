@@ -9,6 +9,34 @@
 <img src="docs/dusk.png" width="390" alt="晨昏光线下的主面板">
 </p>
 
+## v0.16.0 · 村庄天气与昼夜
+
+同一座村庄会下雨、起雾、飘雪，也有月亮和夜晚。从 **首页 → 四季 → 天气与昼夜** 进入。顶部一行写着此刻的村庄，例如“冬夜 · 晴夜 · 居民在屋内”。
+
+<p>
+<img src="docs/weather-rain.png" width="400" alt="春雨里撑伞的雪人">
+<img src="docs/weather-storm.png" width="400" alt="夏季雷阵雨，雪人走到屋檐下">
+<img src="docs/weather-fog.png" width="400" alt="秋雾里远景变淡，近处的灯还亮着">
+<img src="docs/weather-night.png" width="400" alt="冬夜的月相与窗灯">
+</p>
+
+| 天气 | 村里会看到 | 雪人怎么做 |
+| --- | --- | --- |
+| 春雨 | 斜斜的细雨，地上一圈圈涟漪 | 撑开伞继续走，雨停后收伞 |
+| 夏季雷阵雨 | 云层压低、雨势变大，远处云层偶尔慢慢亮起 | 走到自家门口进屋，雨小了再出门。默认没有雷声，也不闪屏 |
+| 秋雾 | 远山和树先淡下去，近处屋子和窗灯仍清楚 | 放慢脚步，只在家门口附近走 |
+| 冬季风雪 | 雪粒被风吹斜，屋里透出暖光 | 结伴回屋，窗里能看见围炉的身影 |
+| 晴夜与清晨 | 按日期变化的月相、星光和窗灯 | 夜里都在屋里，醒着的窗亮着，睡着的窗是暗的。天亮后醒来的居民先出门 |
+
+天气在本机离线模拟。按本地日期、季节和每天四个时段（凌晨、上午、午后、夜里）确定，同一时段重开不会变，半数以上的时段是晴天。天气只出现在村庄里，不会改变专注时长、桌面落雪和铃声，也不会增加友情、礼物、来信或专注轮数。月相是可复现的近似周期，只作装饰。
+
+- **天气预览**：选春雨、夏雷、秋雾、冬雪或晴夜，点「天气预览 · 15 秒」。预览结束或点停止后，常驻村庄、成长进度和设置原样恢复。
+- **村庄天气**：「自动」跟随日期和时段，「晴朗」让村庄一直放晴。
+- **减少动态**：开启后，常驻村庄改为静止画面，仍保留雨丝、雾气或雪粒这样的天气提示，资源占用也更低。
+- 两位雪人正常完成相约时，日记会顺带记下当时的时段和天气，例如「散步 23:01 · 夜里 · 晴」。旧记录保持原样，不补猜天气。
+
+[本版开发记录与 Windows 实测](docs/DEVELOPMENT.md) · [代码变更](https://github.com/conanxin/SnowPause/compare/v0.15.0...v0.16.0)
+
 ## v0.15.0 · 村庄四季与节日
 
 点 **首页 → 四季**，选择春樱、夏萤、秋枫或冬雪，再点 **桌面预览**。15 秒里，日光会从白天过渡到黄昏，再到夜晚。喜欢这座村庄，就把它放到桌面左下角或右下角，让它跟着日期换季。
@@ -269,7 +297,7 @@
 
 ## 开发
 
-[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.14.0 至 v0.15.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.14.0...v0.15.0)
+[查看开发记录与实测](docs/DEVELOPMENT.md) · [v0.15.0 至 v0.16.0 代码差异](https://github.com/conanxin/SnowPause/compare/v0.15.0...v0.16.0)
 
 [Win32 宿主](source/native/app.c) 负责透明窗口、托盘和会话事件。[渲染器](source/native/weather.h) 使用预乘 BGRA 像素。最大化时只绘制两条窄边和一条底边。计时、音频和手写界面由 [React](source/prototype/src) 与本地 WebView2 实现。
 
@@ -284,7 +312,7 @@ Linux 或 WSL 可运行 `bash source/build.sh`。输出目录为 `source/out`。
 
 ## English
 
-SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. Version 0.6 adds morning and evening light, independent display surfaces and opt-in walks for idle snowmen. Version 0.7 adds snowball fights, relay rolls and campfire breaks in a pine forest, beside a frozen lake or under an aurora. Choose 玩雪 on the main panel to try them. Version 0.8 adds a 33-second forest walk with a fawn, a squirrel and a rabbit. The snowmen invite each other to play, then collect wood for a fire. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
+SnowPause is a Windows x64 Pomodoro timer with click-through snowfall. Snow builds on window ledges as you focus and melts during breaks. Build up to four snowmen, sweep a window ledge, or shake snow onto the next window. Each completed focus session earns a gift with a collectible stamp for your handwritten postcards. Choose a dynamic snowstorm, place a lit cabin in a desktop corner and export your daily focus landscape from the calendar. Version 0.6 adds morning and evening light, independent display surfaces and opt-in walks for idle snowmen. Version 0.7 adds snowball fights, relay rolls and campfire breaks in a pine forest, beside a frozen lake or under an aurora. Choose 玩雪 on the main panel to try them. Version 0.8 adds a 33-second forest walk with a fawn, a squirrel and a rabbit. The snowmen invite each other to play, then collect wood for a fire. Version 0.16 gives the desktop village offline weather and a night sky: spring rain with umbrellas, summer storms that send the snowmen indoors, autumn fog, winter blizzards by the hearth, and a decorative moon phase. Weather never changes your timer, desktop snow or chimes. The default mode keeps the middle of a maximized document clear. The interface is in Simplified Chinese. Download the Windows ZIP from [Releases](https://github.com/conanxin/SnowPause/releases/latest), extract it and open `SnowPause.exe`. The app uses WebView2 and stores settings locally.
 
 ## 致谢
 

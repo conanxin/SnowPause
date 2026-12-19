@@ -10,9 +10,11 @@ import {
   Cake,
   ArrowRight,
   Check,
+  CloudSun,
 } from '@phosphor-icons/react'
 import { seasonOf, nextDate, maxDay, scenes, specialGifts, stamp } from './seasons'
 import { shortDate } from './diary'
+import { Weather } from './Weather'
 import './seasons.css'
 const images = import.meta.glob('./season*.webp', { eager: true, import: 'default' })
 export const scenePicture = (i) => images['./season' + i + '.webp']
@@ -123,7 +125,22 @@ export function Seasons({
   available,
   cfg,
   change,
+  weather,
+  moon,
+  light: daylight,
 }) {
+  const [view, setView] = useState(0)
+  if (view === 1)
+    return (
+      <Weather
+        {...{ weather, moon, season, cfg, change, send, available }}
+        light={daylight}
+        back={() => setView(0)}
+      />
+    )
+  return <SeasonView {...{ date, season, holiday, people, birthdays, mark, go, send, available, cfg, change }} sky={() => setView(1)} />
+}
+function SeasonView({ date, season, holiday, people, birthdays, mark, go, send, available, cfg, change, sky }) {
   const live = holiday ? holiday + 3 : season
   const [picked, set] = useState(null),
     [phase, status] = useState(0)
@@ -164,7 +181,10 @@ export function Seasons({
           {shortDate(date)} · {scenes[live]}
         </b>
         {choice === live ? (
-          <span>跟随本机日期</span>
+          <button className="skyLink" onClick={sky}>
+            <CloudSun weight="duotone" />
+            天气与昼夜
+          </button>
         ) : (
           <button onClick={() => choose(null)}>回到今天</button>
         )}

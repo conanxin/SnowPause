@@ -232,6 +232,37 @@ static void command(LPCWSTR msg) {
         }
         return;
     }
+    if (!wcscmp(msg, L"wxsight stop")) {
+        if (park.wxTour) {
+            endPreview();
+            scenePulse(1);
+        }
+        return;
+    }
+    if (!wcsncmp(msg, L"wxsight ", 8)) {
+        if (msg[8] >= L'0' && msg[8] < L'0' + WX_KINDS && !msg[9])
+            startWeather(msg[8] - L'0');
+        else
+            post(L"wxsight -1");
+        return;
+    }
+    {
+        // climate <kind 0-4> <moon 0-99> <reduced motion 0/1>, sent only when one changes.
+        int kind, moon, calm;
+        if (swscanf(msg, L"climate %d %d %d", &kind, &moon, &calm) == 3) {
+            if (kind < 0 || kind >= WX_KINDS || moon < 0 || moon > 99 || (calm != 0 && calm != 1))
+                return;
+            park.sky.target = kind;
+            villageSky = kind;
+            if (park.wxMoon != moon + 1) {
+                park.wxMoon = moon + 1;
+                park.dirty = 1;
+            }
+            park.sky.calm = calm;
+            scenePulse(1);
+            return;
+        }
+    }
     if (!wcsncmp(msg, L"tour ", 5)) {
         if (msg[5] >= L'0' && msg[5] <= L'0' + GROWTH_MAX && !msg[6])
             startTour(msg[5] - L'0', park.season, park.holiday);

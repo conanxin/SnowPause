@@ -248,6 +248,61 @@ static void forestTest(void) {
            park.growth == 2);
     command(L"tour 0");
     command(L"tour stop");
+    // v0.16 weather: validated messages, a live climate, an isolated preview and every way out.
+    command(L"climate 2 50 0");
+    assert(park.sky.target == WX_STORM && park.wxMoon == 51 && !park.sky.calm && villageSky == WX_STORM);
+    command(L"climate 7 50 0");
+    command(L"climate 1 100 0");
+    command(L"climate 1 5 2");
+    command(L"climate 1 5");
+    assert(park.sky.target == WX_STORM && park.wxMoon == 51 && villageSky == WX_STORM);
+    command(L"park 3 1 0");
+    {
+        int theme = park.theme, spot = park.spot, growth = park.growth, season = park.season;
+        int holiday = park.holiday, rounds = sceneRounds;
+        command(L"wxsight 1");
+        assert(park.wxTour == 2 && park.previewUntil && park.animated && !park.tour);
+        scenePulse(0);
+        assert(park.peek.ready && park.sky.target == WX_STORM);
+        command(L"wxsight stop");
+        assert(!park.wxTour && !park.previewUntil && park.theme == theme && park.spot == spot &&
+               park.growth == growth && park.season == season && park.holiday == holiday &&
+               sceneRounds == rounds && park.sky.target == WX_STORM);
+        command(L"wxsight 0");
+        assert(park.wxTour == 1);
+        park.previewUntil = 1;
+        scenePulse(0);
+        assert(!park.wxTour && !park.previewUntil);
+        command(L"wxsight 3");
+        command(L"sight 1 0");
+        assert(!park.wxTour && park.tour && park.tourSeason == 1);
+        command(L"tour stop");
+        command(L"wxsight 4");
+        command(L"tour 2");
+        assert(!park.wxTour && park.tour == 3);
+        command(L"tour stop");
+        command(L"wxsight 2");
+        command(L"state 1 0 0 3 80 1");
+        assert(!park.wxTour && !park.previewUntil);
+        command(L"wxsight 2");
+        assert(!park.wxTour);
+        command(L"state 0 0 0 3 0 1");
+        command(L"wxsight 9");
+        command(L"wxsight 12");
+        command(L"wxsight");
+        assert(!park.wxTour && !park.previewUntil);
+        // Reduced motion: a still village without a frame timer; previews still play.
+        command(L"climate 1 50 1");
+        assert(park.sky.calm && !park.animated);
+        command(L"wxsight 1");
+        assert(park.wxTour == 2 && park.animated);
+        command(L"wxsight stop");
+        assert(!park.animated);
+        command(L"climate 1 50 0");
+        assert(!park.sky.calm && park.animated);
+        assert(park.theme == theme && park.spot == spot && park.growth == growth);
+    }
+    command(L"park 1 1 0");
     assert(!park.tour && park.theme == 1 && park.animated);
     command(L"tour 5");
     command(L"state 1 0 0 3 80 1");

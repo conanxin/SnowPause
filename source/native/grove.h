@@ -57,6 +57,24 @@ static void rabbit7(Art *c, float x, float y, int d, float k) {
     oval(c, x + 10 * k * d, y - 16 * k, 1.55f * k, 1.6f * k, 0x17344a, 0x21354b, 1);
     oval(c, x + 14 * k * d, y - 14 * k, 1.55f * k, 1.2f * k, 0xff9090, 0xa66861, 1);
 }
+// Moon phase in 0..1: 0 new, .25 first quarter, .5 full. Decorative only.
+static void moonDisc(Art *c, float mx, float my, float r, float phase, unsigned sky) {
+    float k = c->scale, cosine = cosf(6.2831853f * phase);
+    int l = (int)fmaxf(0, (mx - r) * k - 1), rr = (int)fminf(c->size, (mx + r) * k + 2);
+    int t = (int)fmaxf(0, (my - r) * k - 1), b = (int)fminf(artRows(c), (my + r) * k + 2);
+    for (int j = t; j < b; j++)
+        for (int i = l; i < rr; i++) {
+            float u = ((i + .5f) / k - mx) / r, v = ((j + .5f) / k - my) / r, q = u * u + v * v;
+            float cover = clamp01(.5f + (1 - sqrtf(q)) * r * k);
+            if (cover <= 0)
+                continue;
+            float rim = sqrtf(fmaxf(0, 1 - v * v)), edge = phase < .5f ? rim * cosine : -rim * cosine;
+            float d = (phase < .5f ? u - edge : edge - u) * r * k;
+            float lit = clamp01(.5f + d);
+            unsigned col = mixRGB(mixRGB(sky, 0x8fa3c9, .45f), mixRGB(0xfffbe0, 0xffe8b3, clamp01(q)), lit);
+            dotOver(c->px + j * c->size + i, col, cover * (.55f + .45f * lit));
+        }
+}
 static void grove(Art *c, int theme, int light, int lit, int rounds) {
     int night = light == 3 || theme == 2, dusk = light == 2 && !night;
     unsigned top = theme == 2 ? 0x11153d : night ? 0x092052 : dusk ? 0x514578 : 0x3377b2;
@@ -126,9 +144,16 @@ static void grove(Art *c, int theme, int light, int lit, int rounds) {
             oval(c, x, y, r, r, 0xfffce5, 0xddefff, .96f);
         }
     float mx = theme == 1 ? 490 : 229, my = dusk ? 79 : 53;
-    glow(c, mx, my, 49, night ? 0xabcfff : 0xffd275);
-    oval(c, mx, my, 14, 14, 0xfffbe0, night ? 0xffe8b3 : 0xffb654, 1);
-    if (night) {
+    if (night && c->moon) {
+        // A phased moon: its glow follows the lit fraction, the dark limb stays faint.
+        float phase = (c->moon - 1) / 100.f, lit = .5f - .5f * cosf(6.2831853f * phase);
+        glow(c, mx, my, 22 + 27 * lit, 0xabcfff);
+        moonDisc(c, mx, my, 14, phase, mixRGB(top, base, ease(my / 155)));
+    } else {
+        glow(c, mx, my, 49, night ? 0xabcfff : 0xffd275);
+        oval(c, mx, my, 14, 14, 0xfffbe0, night ? 0xffe8b3 : 0xffb654, 1);
+    }
+    if (night && !c->moon) {
         oval(c, mx - 4, my + 4, 2, 2, 0xefcb99, 0xffd594, .6f);
         oval(c, mx + 6, my - 4, 3, 3, 0xf6d6a9, 0xf5cf9a, .66f);
     }

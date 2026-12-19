@@ -1,6 +1,7 @@
 // Win32 owner for the forest. There is only one interactive clearing. Its
 // controls live in the panel, so every desktop pixel remains click-through.
 #include "play.h"
+#include "hamlet.h"
 #define PARK_FRAME 79
 #define FOREST_FRAME 80
 static struct {
@@ -10,7 +11,7 @@ static struct {
     HBITMAP bmp;
     HGDIOBJ old;
     Art scene, actor;
-    uint32_t *backdrop;
+    uint32_t *backdrop, *veiled; // veiled: the backdrop with today's clouds or fog, refreshed 4x a second
     Outing game;
     int theme, spot, autoRest, which, lastTenth, guestCount, dirty;
     ULONGLONG last, nextWalk, previewUntil;
@@ -18,6 +19,11 @@ static struct {
     // Zero means no tour. Values 1..6 preview stages 0..5 independently of saved progress.
     int growth, tour, tourLight;
     int season, holiday, tourSeason, tourHoliday;
+    // Village weather: the live climate and a separate one for the 15-second preview.
+    Climate sky, peek;
+    int wxTour, wxMoon, wxLight, veilKind;
+    float veilLevel;
+    ULONGLONG wxClock, veilAt;
 } park;
 #include "neighbors.h"
 #include "almanac.h"
@@ -37,7 +43,13 @@ static void endPreview(void) {
         park.tour = 0;
         post(L"tour 0");
     }
+    if (park.wxTour) {
+        park.wxTour = 0;
+        post(L"wxsight 0");
+    }
 }
+// Preview choices 0..4 follow the weather kinds. Each shows its usual season.
+static const int wxSeason[] = {-1, 1, 2, 3, 0};
 static int tourLightAt(ULONGLONG age) { return age < 5000 ? 1 : age < 10000 ? 2 : 3; }
 static void endRecap(void) {
     if (!recap.count)
@@ -70,6 +82,8 @@ static void freePark(void) {
     if (park.dc)
         DeleteDC(park.dc);
     free(park.backdrop);
+    free(park.veiled);
+    park.veiled = NULL;
     free(park.actor.px);
     park.dc = NULL;
     park.old = NULL;
@@ -87,11 +101,12 @@ static BOOL sizePark(int n) {
     park.actor = (Art){.size = actor, .scale = actor / 180.f};
     park.actor.px = calloc((size_t)actor * actor, 4);
     park.backdrop = calloc((size_t)n * rows, 4);
+    park.veiled = calloc((size_t)n * rows, 4);
     BITMAPINFO info = {0};
     info.bmiHeader = (BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER), n, -rows, 1, 32, BI_RGB};
     park.dc = CreateCompatibleDC(NULL);
     park.bmp = CreateDIBSection(park.dc, &info, DIB_RGB_COLORS, (void **)&park.scene.px, NULL, 0);
-    if (!park.actor.px || !park.backdrop || !park.dc || !park.bmp || !park.scene.px) {
+    if (!park.actor.px || !park.backdrop || !park.veiled || !park.dc || !park.bmp || !park.scene.px) {
         freePark();
         return FALSE;
     }
@@ -141,8 +156,23 @@ static BOOL showPark(void) {
     int social = neighbors.current.kind != 0;
     int preview = park.previewUntil != 0 || recap.count ||
                   (social && !(neighbors.automatic && park.spot && park.theme == 3));
-    int theme = (social || recap.count || park.tour) ? 3 : park.theme;
+    int theme = (social || recap.count || park.tour || park.wxTour) ? 3 : park.theme;
     int light = preview && !social ? 3 : illumination;
+    // Weather belongs to the resident village and its weather preview, not to the
+    // season or lantern previews, the calendar replay or the forest themes.
+    ULONGLONG now = GetTickCount64();
+    float wxAge = 0;
+    Climate *w = NULL;
+    if (park.wxTour) {
+        w = &park.peek;
+        wxAge = (now - (park.previewUntil - WX_PREVIEW_MS)) * .001f;
+        w->target = wxScript(park.wxTour - 1, wxAge, &light);
+    } else if (theme == 3 && !recap.count && !park.previewUntil)
+        w = &park.sky;
+    if (park.wxTour && light != park.wxLight) {
+        park.wxLight = light;
+        park.dirty = 1;
+    }
     int level = park.tour ? park.tour - 1 : recap.count ? 0 : park.growth;
     ULONGLONG age = 0;
     if (park.tour) {
@@ -186,19 +216,30 @@ static BOOL showPark(void) {
     int seasonal = theme == 3 && !recap.count;
     int season = seasonal ? (park.tour ? park.tourSeason : park.season) : 0;
     int event = seasonal ? (park.tour ? park.tourHoliday : park.holiday) : 0;
+    if (park.wxTour) {
+        int shown = wxSeason[park.wxTour - 1];
+        if (shown >= 0) {
+            season = shown;
+            event = 0;
+        }
+    }
     if (park.dirty) {
         Art cache = *s;
         cache.px = park.backdrop;
         cache.season = season;
+        cache.moon = theme == 3 && !recap.count ? park.wxMoon : 0;
         grove(&cache, theme, light, sceneLights, recap.count ? 0 : sceneRounds);
         if (theme == 3)
             villageBase(&cache, level, sceneLights, light);
         if (seasonal)
             annualDecor(&cache, event, sceneLights);
         park.dirty = 0;
+        park.veilAt = 0;
     }
     memcpy(s->px, park.backdrop, (size_t)n * s->rows * 4);
-    int moving = !snow.phase || snow.phase == 3;
+    // Reduced motion keeps a still composition, except for previews the user asked for.
+    int moving = (!snow.phase || snow.phase == 3) &&
+                 !(park.sky.calm && !park.previewUntil && !recap.count && !social);
     float t = active ? park.game.age : moving ? (GetTickCount64() % 3600000) * .001f : 6.5f;
     int bulbs = sceneRounds;
     if (recap.count) {
@@ -207,10 +248,32 @@ static BOOL showPark(void) {
         bulbs = min(goal, previewLights(t * 1.5f));
     } else if (park.tour) {
         t = age * .0015f;
+    } else if (park.wxTour) {
+        t = wxAge; // The weather preview keeps today's lanterns.
     } else if (park.previewUntil) {
         t = (GetTickCount64() - (park.previewUntil - 10000)) * .001f;
         bulbs = previewLights(t);
     }
+    float dt = park.wxClock ? (now - park.wxClock) * .001f : 99;
+    park.wxClock = now;
+    if (w && (social || active))
+        w = park.sky.ready ? w : NULL; // An outing keeps its course; weather only sets the mood.
+    // Clouds and fog drift slowly, so they are baked into a copy of the backdrop a few
+    // times a second instead of being painted on every frame.
+    if (w && w->ready && w->kind != WX_CLEAR && w->level > 0) {
+        if (!park.veilAt || now - park.veilAt >= 250 || park.veilKind != w->kind ||
+            fabsf(park.veilLevel - w->level) > .03f || w->calm) {
+            Art veil = *s;
+            veil.px = park.veiled;
+            memcpy(park.veiled, park.backdrop, (size_t)n * s->rows * 4);
+            skyVeil(&veil, w, light, t);
+            park.veilAt = now;
+            park.veilKind = w->kind;
+            park.veilLevel = w->level;
+        }
+        memcpy(s->px, park.veiled, (size_t)n * s->rows * 4);
+    } else
+        park.veilAt = 0;
     winterSky(s, theme, light, t);
     if (theme == 3 && sceneLights) {
         hearthSmoke(s, t, light);
@@ -222,14 +285,15 @@ static BOOL showPark(void) {
         if (social)
             encounterFrame(s, &park.actor, &neighbors.current, (GetTickCount64() - neighbors.start) * .001f);
         else if (theme == 3)
-            villageLife(s, &park.actor, t, light, level);
+            villageLife(s, &park.actor, t, light, level, w, dt, park.wxTour ? park.wxTour - 1 : -1);
         if (theme == 3)
             mailFlight(s, t, level);
         if (theme == 3 && sceneLights)
             iceLights(s, bulbs, t);
         creatures(s, t, theme != 3);
-        annualAir(s, season, event, t, sceneLights);
+        annualAir(s, season, event, t, sceneLights, wxAir(w));
     }
+    precipitation(s, w, light, t);
     SIZE size = {n, s->rows};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     if (!UpdateLayeredWindow(park.hwnd, NULL, &pos, &size, park.dc, &zero, 0, &blend, ULW_ALPHA))
@@ -268,7 +332,8 @@ static void scenePulse(int force) {
             force = 1;
     }
     if (park.previewUntil &&
-        (GetTickCount64() >= park.previewUntil || (!park.tour && (park.theme != 3 || !sceneLights)) ||
+        (GetTickCount64() >= park.previewUntil ||
+         (!park.tour && !park.wxTour && (park.theme != 3 || !sceneLights)) ||
          park.game.mode || locked || wide || (snow.phase && snow.phase != 3) || fullOn(focusMonitor()))) {
         endPreview();
         force = 1;
@@ -294,7 +359,8 @@ static void scenePulse(int force) {
     // Keep the background still during focus. No extra timer when the grove is hidden.
     int animate = (park.spot || park.previewUntil || recap.count || neighbors.current.kind) &&
                   !park.game.mode && (!snow.phase || snow.phase == 3) && park.hwnd &&
-                  IsWindowVisible(park.hwnd);
+                  IsWindowVisible(park.hwnd) &&
+                  !(park.sky.calm && !park.previewUntil && !recap.count && !neighbors.current.kind);
     if (animate != park.animated) {
         if (animate)
             park.animated = !!SetTimer(panel, FOREST_FRAME, park.scene.size > 880 ? 125 : 83, NULL);
@@ -338,6 +404,7 @@ static void startTour(int level, int season, int holiday) {
         post(L"tour -1");
         return;
     }
+    endPreview();
     endRecap();
     park.tourSeason = season;
     park.tourHoliday = holiday;
@@ -349,6 +416,28 @@ static void startTour(int level, int season, int holiday) {
         endPreview();
         scenePulse(1);
         post(L"tour -1");
+    }
+}
+// The weather preview borrows the village for 15 seconds with its own climate,
+// so the resident village, its progress and its settings are untouched.
+static void startWeather(int kind) {
+    if (kind < 0 || kind >= WX_KINDS || !park.hwnd || !playAllowed() || park.game.mode ||
+        neighbors.current.kind) {
+        post(L"wxsight -1");
+        return;
+    }
+    endPreview();
+    endRecap();
+    park.peek = (Climate){0};
+    park.wxTour = kind + 1;
+    park.wxLight = 0;
+    park.previewUntil = GetTickCount64() + WX_PREVIEW_MS;
+    post(L"wxsight 1");
+    scenePulse(1);
+    if (!park.animated) {
+        endPreview();
+        scenePulse(1);
+        post(L"wxsight -1");
     }
 }
 static void beginRecap(LPCWSTR sequence) {

@@ -205,3 +205,20 @@ for i in 0 1 2 3 4 5 6 7; do
   /tmp/season "$i" "$l" 6.3 1 | convert -size 1440x520 -depth 8 rgba:- -resize 720x260 -quality 88 -strip "prototype/src/season$i.webp"
 done
 ```
+
+## v0.16.0 村庄天气与昼夜
+
+- `prototype/src/climate.js` 是纯函数：按本地日期、季节和四个时段（0–6、6–12、12–18、18–24 点）给出天气，种子只来自日期和时段，所以同一时段重开结果不变。凌晨会沿用前一晚的天气一段时间，但不会把冬季风雪带进春天。月相用 29.530588853 天的平均朔望月近似。面板只在天气、月相或「减少动态」变化时发送 `climate <天气 0-4> <月相 0-99> <减少动态 0/1>`。
+- `native/climate.h` 与平台无关，桌面、15 秒预览和测试共用一套状态机。雨势 2.5 秒升起、2 秒散去。居民从当前位置走到门口约 3 秒，再用 0.6 秒淡入屋内，伞跟着手臂。离开桌面超过 1.5 秒（专注、锁屏、隐藏）或开启减少动态时直接跳到当前状态，不补播。雨、雾和雪按场景透明度遮罩，不会画到桌面空白处。云和雾每秒最多重绘 4 次并缓存在背景副本里。
+- `wxsight <0-4>` 开始天气预览，`wxsight stop` 停止。预览使用独立的 `park.peek`，不改常驻天气、季节、成长和灯数；时间到、停止、开始专注、全屏、锁屏、切换四季预览或开始玩雪都会结束预览并恢复原场景。
+- 日记 v2 行在 v1 的 12 个字段后追加一个天气字段（0–4）。事件 ID 仍由双方身份和同行次数组成，v1 与 v2 写下的同一事件只算一次。旧记录不显示天气。
+
+除前文命令外，`native/play_test.c` 新增天气状态机和 5 种尺寸 × 4 季 × 3 种光线 × 5 种天气的遮罩检查，`prototype/tests/clock.test.mjs` 新增 7 项，`qa/monitors_test.c` 新增预览生命周期与减少动态检查，`qa/embedded.mjs` 新增天气页交互。在 source 目录用以下命令重新生成面板里的五张天气图（需要 Python 与 Pillow），再构建面板。
+
+```bash
+bash qa/sky_pictures.sh
+cc -std=c11 -O3 qa/weather_preview.c -lm -o /tmp/sky
+python3 qa/weather_sheet.py /tmp/sky /tmp/sky-sheet.png "1 1 4 60 4" "2 2 6 60 4" "3 3 6 60 4" "4 0 5 60 4"
+```
+
+`weather_preview` 的参数依次为天气、季节、秒数、帧数、月相（1–100）和居民数。帧数为 -1 时输出 1440 宽的单帧 RGBA，大于 1 时按每秒 30 帧输出 BGRA。

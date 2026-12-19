@@ -20,6 +20,8 @@ export const defaults = {
   autoWalk: false,
   social: false,
   lights: true,
+  weather: 0,
+  calm: false,
   sceneSize: 100,
   lively: true,
   chime: true,

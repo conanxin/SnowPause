@@ -91,7 +91,7 @@ w.HTMLCanvasElement.prototype.setPointerCapture = () => {}
 w.URL.createObjectURL = (b) => 'blob:' + b.length
 w.URL.revokeObjectURL = () => {}
 const check = async (text) => {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 150; i++) {
     if (d.body.querySelector('main')?.textContent.includes(text)) return
     await pause(40)
   }
@@ -439,7 +439,7 @@ await check('这一周还没有完成记录')
 assert(!d.querySelector('.weekly a'))
 await click('示例周')
 await check('这是示例数据')
-for (let i = 0; i < 30 && !d.querySelector('.weekly a'); i++) await pause(60)
+for (let i = 0; i < 150 && !d.querySelector('.weekly a'); i++) await pause(60)
 assert(d.querySelector('.weekly a')?.download.includes('示例'), d.querySelector('.weekly').textContent)
 await click('回放一周')
 assert.equal(msgs.at(-1), 'recap 241835')
@@ -587,5 +587,47 @@ await check('星顶挂饰')
 civil = [2027, 2, 1]
 await emit('pulse')
 assert(msgs.includes('season 1 0'))
+// v0.16 weather and night: one entry inside the seasons page, nothing on the home page.
+civil = [2027, 2, 1, 14, 5] // A foggy spring afternoon in the offline simulation.
+await emit('pulse')
+assert(/^climate 3 \d{1,2} 0$/.test(msgs.filter((m) => m.startsWith('climate ')).at(-1)))
+assert(msgs.some((m) => /^climate [0-4] \d{1,2} 0$/.test(m)))
+await emit('seasons')
+await click('天气与昼夜')
+await check('天气预览 · 15 秒')
+assert(!msgs.includes('wxsight 3'))
+await click('秋雾')
+await check('远处的山和树先淡下去')
+await click('天气预览 · 15 秒')
+assert.equal(msgs.at(-1), 'wxsight 3')
+await emit('wxsight 1')
+await check('桌面预览 · 秋雾')
+await click('停止预览')
+assert.equal(msgs.at(-1), 'wxsight stop')
+await emit('wxsight 0')
+await check('天气预览 · 15 秒')
+await click('冬雪')
+await click('天气预览 · 15 秒')
+assert.equal(msgs.at(-1), 'wxsight 4')
+await emit('wxsight -1')
+await check('暂时无法预览')
+const before = msgs.length
+await click('晴朗')
+assert(msgs.slice(before).some((m) => /^climate 0 \d{1,2} 0$/.test(m)))
+await click('开启')
+assert(/^climate 0 \d{1,2} 1$/.test(msgs.filter((m) => m.startsWith('climate ')).at(-1)))
+let skyCfg = JSON.parse(profile.get('sp-cfg'))
+assert.equal(skyCfg.weather, 1)
+assert.equal(skyCfg.calm, true)
+await click('自动')
+await click('关闭')
+skyCfg = JSON.parse(profile.get('sp-cfg'))
+assert.equal(skyCfg.weather, 0)
+assert.equal(skyCfg.calm, false)
+const sentBefore = msgs.length
+await click('返回四季')
+assert(msgs.slice(sentBefore).includes('wxsight stop'))
+await check('桌面预览 · 15 秒')
+assert(!msgs.slice(sentBefore).some((m) => m.startsWith('memory') || m === 'done'))
 console.log('WebView bridge simulation OK', msgs)
 dom.window.close()

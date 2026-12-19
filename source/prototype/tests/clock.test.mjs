@@ -452,3 +452,116 @@ test('active midnight rollover invokes the correct local holiday once', () => {
   assert.equal(Object.values(records)[0].kind, 2)
   assert.equal(celebrate(records, day.date, [], {}), records)
 })
+
+// v0.16 village weather and night
+import {
+  weatherAt,
+  villageWeather,
+  moonPhase,
+  moonName,
+  statusLine,
+  climateMessage,
+  periodOf,
+  CLEAR,
+  RAIN,
+  STORM,
+  FOG,
+  BLIZZARD,
+} from '../src/climate.js'
+import { moment } from '../src/diary.js'
+import { shiftDate as nextDay } from '../src/history.js'
+const everyDay = (from, n) => Array.from({ length: n }, (_, i) => nextDay(from, i))
+test('weather is stable within a period and across restarts', () => {
+  for (const date of ['2026-12-19', '2027-4-2', '2027-7-15', '2027-10-9']) {
+    for (const [a, b] of [
+      [0, 5],
+      [6, 11],
+      [12, 17],
+      [18, 23],
+    ])
+      assert.deepEqual(weatherAt(date, a), weatherAt(date, b))
+    assert.deepEqual(weatherAt(date, 14), weatherAt(date, 14))
+  }
+  assert.deepEqual([0, 5, 6, 11, 12, 17, 18, 23].map(periodOf), [0, 0, 1, 1, 2, 2, 3, 3])
+})
+test('weather fits the season and leaves plenty of clear periods', () => {
+  const allowed = [
+    [CLEAR, FOG, BLIZZARD],
+    [CLEAR, RAIN, FOG],
+    [CLEAR, RAIN, STORM],
+    [CLEAR, RAIN, FOG],
+  ]
+  let clear = 0,
+    total = 0
+  const seen = new Set()
+  for (const date of everyDay('2027-1-1', 365))
+    for (const hour of [3, 9, 15, 21]) {
+      const w = weatherAt(date, hour)
+      assert.ok(allowed[w.season].includes(w.kind), date + ' ' + hour + ' ' + w.kind)
+      seen.add(w.season + ':' + w.kind)
+      clear += w.kind === CLEAR
+      total++
+    }
+  assert.ok(clear / total > 0.5, 'clear share ' + clear / total)
+  assert.equal(seen.size, 12)
+})
+test('midnight, a new season and a fixed clear sky', () => {
+  const late = weatherAt('2027-2-28', 23),
+    early = weatherAt('2027-3-1', 0)
+  assert.equal(late.period, 3)
+  assert.equal(early.period, 0)
+  assert.equal(late.season, 0)
+  assert.equal(early.season, 1)
+  assert.notEqual(early.kind, BLIZZARD) // A winter blizzard cannot carry into spring.
+  // The night before shapes the small hours, deterministically.
+  assert.deepEqual(weatherAt('2027-3-1', 0), weatherAt('2027-3-1', 0))
+  for (const date of everyDay('2027-1-1', 60))
+    assert.equal(villageWeather({ weather: 1 }, date, 15).kind, CLEAR)
+  const live = villageWeather({ weather: 0 }, '2027-1-9', 15)
+  assert.equal(live.kind, weatherAt('2027-1-9', 15).kind)
+})
+test('festivals keep their gifts when the weather turns', () => {
+  const stormy = everyDay('2025-12-25', 16 * 365)
+    .filter((d) => occasion(d) && [9, 15, 21].some((h) => weatherAt(d, h).kind !== CLEAR))
+    .slice(0, 3)
+  assert.ok(stormy.length >= 2)
+  for (const d of stormy) assert.ok(occasion(d) > 0)
+})
+test('moon phase is a reproducible approximation', () => {
+  const full = moonPhase('2025-1-13'),
+    fresh = moonPhase('2025-1-29')
+  assert.ok(Math.abs(full - 0.5) < 0.04, String(full))
+  assert.ok(fresh < 0.04 || fresh > 0.96, String(fresh))
+  assert.equal(moonName(full), '满月')
+  assert.equal(moonPhase('2026-12-19'), moonPhase('2026-12-19'))
+  const p = moonPhase('2026-12-19')
+  assert.ok(p >= 0 && p < 1)
+  assert.equal(climateMessage(STORM, 0.999, true), 'climate 2 99 1')
+  assert.equal(climateMessage(CLEAR, 0.42, false), 'climate 0 42 0')
+})
+test('status line names season, time of day, weather and residents', () => {
+  assert.equal(statusLine(0, 3, BLIZZARD), '冬夜 · 风雪 · 居民在屋内')
+  assert.equal(statusLine(1, 1, RAIN), '春日 · 细雨 · 居民撑伞散步')
+  assert.equal(statusLine(2, 2, STORM), '夏暮 · 雷阵雨 · 居民在屋檐下避雨')
+  assert.equal(statusLine(3, 1, FOG), '秋日 · 雾 · 居民在家附近慢慢走')
+  assert.equal(statusLine(0, 3, CLEAR), '冬夜 · 晴夜 · 居民在屋内')
+})
+test('diary reads old records and optional weather without new ids', () => {
+  const old = 'v1|2026-12-18|16:40:00|3|0|1|0.0|栗子|1|1.0|松果|0'
+  const fresh = 'v2|2026-12-19|14:05:00|3|0|2|0.0|栗子|1|1.0|松果|0|1'
+  const a = parseMemory(old),
+    b = parseMemory(fresh)
+  assert.equal(a.weather, undefined)
+  assert.equal(moment(a), '')
+  assert.equal(b.weather, RAIN)
+  assert.equal(moment(b), '午后 · 细雨')
+  assert.equal(b.id, '0.0/1.0#2')
+  assert.equal(parseMemory(fresh.replace(/\|1$/, '|7')), null)
+  assert.equal(parseMemory(old + '|1'), null)
+  assert.equal(parseMemory(fresh.replace(/\|1$/, '')), null)
+  // The same event written by v1 and v2 is one event, one letter.
+  const book = journalFrom([old, fresh, fresh.replace(/^v2/, 'v1').replace(/\|1$/, '')])
+  assert.equal(book.events.length, 2)
+  assert.equal(book.letters.length, 1)
+  assert.equal(exampleBook('2026-12-19').events.filter((e) => e.weather === RAIN).length, 1)
+})

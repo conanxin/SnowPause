@@ -42,6 +42,9 @@ static void scheduleMeeting(ULONGLONG now, int hour) {
     if (hour != neighbors.lastHour) {
         neighbors.lastHour = hour;
         roster();
+        // Sleep shifts change on the hour; a still (reduced motion) village redraws once.
+        if (park.sky.calm)
+            scenePulse(1);
     }
     if (!neighbors.enabled || neighbors.current.kind)
         return;

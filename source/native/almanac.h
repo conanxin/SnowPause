@@ -98,11 +98,14 @@ static void annualDecor(Art *c, int event, int lit) {
         }
     }
 }
-static void annualAir(Art *c, int season, int event, float t, int lit) {
+// "show" fades seasonal particles out while rain, fog or a blizzard takes over.
+static void annualAir(Art *c, int season, int event, float t, int lit, float show) {
+    if (show <= .01f)
+        season = -1;
     if (!season)
-        flakes7(c, t * .55f, .64f);
-    else
-        for (int i = 0; i < 40; i++) {
+        flakes7(c, t * .55f, .64f * show);
+    else if (season > 0)
+        for (int i = 0; i < (int)(40 * show + .5f); i++) {
             unsigned v = hash7(i + 1);
             float x = 69 + v % 568 + 14 * sinf(.9f * t + i), a = t * 1.8f + i;
             if (season == 2) {

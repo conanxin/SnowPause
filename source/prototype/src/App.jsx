@@ -48,6 +48,7 @@ import { Collection } from './Collection'
 import { record, progressForVillage } from './history'
 import { Seasons } from './Seasons'
 import { celebrate, mergeCelebrations, occasion, residentsAt, seasonOf } from './seasons'
+import { villageWeather, moonPhase, climateMessage } from './climate'
 import { Diary } from './Diary'
 import { journalFrom } from './diary'
 import { People } from './People'
@@ -163,6 +164,12 @@ export function App() {
   useEffect(() => send('wander ' + Number(cfg.autoWalk)), [cfg.autoWalk])
   useEffect(() => send('monitors ' + cfg.screens), [cfg.screens])
   useEffect(() => send('ambient ' + light + ' ' + Number(cfg.roam)), [light, cfg.roam])
+  // Village weather follows the local date and the period of the day. The native
+  // village hears about it only when the weather, the moon or reduced motion changes.
+  const sky = villageWeather(cfg, day.date, hour)
+  const moon = moonPhase(day.date)
+  const climate = climateMessage(sky.kind, moon, cfg.calm)
+  useEffect(() => send(climate), [climate])
   const [[parts, stage, look, zoom, pass, slot = 0, used = 0, tucked = 0, scarf = 0, face = 0], setBuddy] =
     useState([3, 0, 0, 100, 0])
   // Import the last dated 0.4 entry before the first midnight reset.
@@ -813,6 +820,9 @@ export function App() {
                     cfg={cfg}
                     change={change}
                     available={(free || t.phase === 'rest') && !match[0] && !meeting}
+                    weather={sky}
+                    moon={moon}
+                    light={light}
                   />
                 )}
                 {panel === 'growth' && native && (
@@ -1286,7 +1296,7 @@ export function App() {
                 {panel === 'info' && (
                   <div className="intro">
                     <h3>雪间 · SnowPause</h3>
-                    <p>{native ? 'Windows x64 体验版　0.15.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
+                    <p>{native ? 'Windows x64 体验版　0.16.0' : '交互预览　·　仅在当前页面模拟桌面效果'}</p>
                     <b>专注时，让雪慢慢积起来</b>
                     <p>
                       从 25 或 50

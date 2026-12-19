@@ -3,6 +3,7 @@
 import { seasonOf } from './seasons.js'
 import { validName } from './relationships.js'
 import { dateSeed, shiftDate } from './history.js'
+import { kinds as skies, periods, periodOf } from './climate.js'
 
 export const keepsakes = [
   '松果风铃',
@@ -23,7 +24,9 @@ export const who = (p, generations) => p.id + '.' + (generations[p.id] || 0)
 const validId = (s) => /^[0-3]\.\d{1,10}$/.test(s)
 export function parseMemory(line) {
   const fields = line.split('|')
-  if (fields.length !== 12 || fields[0] !== 'v1') return null
+  // v2 (0.16) adds the village weather as a thirteenth field. Ids stay the same.
+  const v2 = fields.length === 13 && fields[0] === 'v2' && /^[0-4]$/.test(fields[12])
+  if (!v2 && (fields.length !== 12 || fields[0] !== 'v1')) return null
   const [, date, time, kind, auto, bond, a, nameA, natureA, b, nameB, natureB] = fields
   if (
     !/^\d{4}-\d{1,2}-\d{1,2}$/.test(date) ||
@@ -45,7 +48,15 @@ export function parseMemory(line) {
   const id = pair + '#' + bond
   const host = { id: a, name: nameA, nature: +natureA },
     guest = { id: b, name: nameB, nature: +natureB }
-  return { id, pair, date, time, kind: +kind, automatic: auto === '1', bond: +bond, host, guest }
+  const e = { id, pair, date, time, kind: +kind, automatic: auto === '1', bond: +bond, host, guest }
+  if (v2) e.weather = +fields[12]
+  return e
+}
+// Weather and time of day, only for records that saved them. Older ones stay as they were.
+export function moment(e) {
+  if (e.weather === undefined) return ''
+  const period = periods[periodOf(Number(e.time.slice(0, 2)))]
+  return period + ' · ' + (e.weather ? skies[e.weather] : '晴')
 }
 
 function souvenirs(e) {
@@ -189,7 +200,7 @@ export function exampleBook(today) {
   const yesterday = shiftDate(today, -1)
   return journalFrom([
     'v1|' + yesterday + '|16:40:00|1|0|1|0.0|栗子|1|1.0|松果|0',
-    'v1|' + today + '|09:16:00|3|0|2|0.0|栗子|1|1.0|松果|0',
+    'v2|' + today + '|09:16:00|3|0|2|0.0|栗子|1|1.0|松果|0|1',
     'v1|' + today + '|17:32:00|2|1|1|1.0|松果|0|2.0|冬青|2',
   ])
 }

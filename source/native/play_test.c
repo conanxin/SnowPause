@@ -224,6 +224,191 @@ static void journey(void) {
     tick7(&o, WALK_END - .20f);
     assert(!assist(&o, WARM) && firewood(&o) == 2);
 }
+
+// Village weather: one state machine for desktop, preview and tests.
+static Climate weatherFor(int kind) {
+    Climate w = {.target = kind};
+    for (int i = 0; i < 4; i++)
+        w.awake[i] = 1;
+    return w;
+}
+static void run(Climate *w, float seconds, int light, float *largest) {
+    for (int f = 0; f < (int)(seconds * 30 + .5f); f++) {
+        float before[4];
+        memcpy(before, w->shelter, sizeof before);
+        climateStep(w, 1 / 30.f, light, 0, 3);
+        for (int i = 0; i < 4; i++) {
+            float d = fabsf(w->shelter[i] - before[i]);
+            assert(w->shelter[i] >= 0 && w->shelter[i] <= 1 && w->brolly[i] >= 0 && w->brolly[i] <= 1);
+            if (largest && d > *largest)
+                *largest = d;
+        }
+        assert(w->level >= 0 && w->level <= 1);
+    }
+}
+static void climates(void) {
+    float jump = 0;
+    // Spring rain: umbrellas open, nobody goes in, umbrellas close after it stops.
+    Climate w = weatherFor(WX_CLEAR);
+    climateStep(&w, 0, 1, 0, 3);
+    assert(w.ready && w.kind == WX_CLEAR && w.level == 0 && !w.shelter[0] && !w.brolly[0]);
+    w.target = WX_RAIN;
+    run(&w, 5, 1, &jump);
+    assert(w.kind == WX_RAIN && w.level == 1);
+    for (int i = 0; i < 4; i++)
+        assert(w.shelter[i] == 0 && w.brolly[i] == 1);
+    w.target = WX_CLEAR;
+    run(&w, .5f, 1, &jump);
+    assert(w.kind == WX_RAIN && w.level < 1 && w.brolly[0] > 0);
+    run(&w, 4, 1, &jump);
+    assert(w.kind == WX_CLEAR && w.brolly[0] == 0 && w.shelter[0] == 0);
+    // Summer storm: walk to the door with an umbrella, go in, wait, come out again.
+    w.target = WX_STORM;
+    run(&w, 1.5f, 1, &jump);
+    assert(w.shelter[1] > 0 && w.shelter[1] < WX_DOOR && w.brolly[1] > 0);
+    run(&w, 6, 1, &jump);
+    for (int i = 0; i < 4; i++)
+        assert(w.shelter[i] == 1 && w.brolly[i] == 0 && w.host[i] == i);
+    w.target = WX_CLEAR;
+    run(&w, .8f, 1, &jump);
+    assert(w.shelter[0] == 1); // Still raining hard enough: wait inside.
+    run(&w, 6, 1, &jump);
+    for (int i = 0; i < 4; i++)
+        assert(w.shelter[i] == 0);
+    assert(jump <= 1 / (30 * WX_WALK) + 1e-5f); // No popping between frames.
+    // Fog keeps people outdoors; it is drawn and slows them down, nothing more.
+    w.target = WX_FOG;
+    run(&w, 4, 1, NULL);
+    assert(w.kind == WX_FOG && !w.shelter[2] && !w.brolly[2] && wxAir(&w) < .5f && wxAir(&w) > 0);
+    // Winter blizzard: the guest joins the host by the host's hearth.
+    w.target = WX_SNOW;
+    run(&w, 2.3f, 1, NULL); // Fog clears first, then the snow sets in.
+    assert(w.kind == WX_SNOW && w.host[3] == 0 && w.host[1] == 1);
+    run(&w, 6, 1, NULL);
+    assert(w.shelter[3] == 1 && w.host[3] == 0 && wxAir(&w) == 0);
+    // The host only changes outdoors, so nobody is moved between houses mid-walk.
+    w.target = WX_STORM;
+    run(&w, 1.2f, 1, NULL);
+    assert(w.host[3] == 0);
+    w.target = WX_CLEAR;
+    run(&w, 9, 1, NULL);
+    assert(w.shelter[3] == 0);
+    run(&w, .1f, 1, NULL);
+    assert(w.host[3] == 3);
+    // Night and morning: everyone indoors at night; at dawn the sleepers stay in.
+    run(&w, 5, 3, NULL);
+    for (int i = 0; i < 4; i++)
+        assert(w.shelter[i] == 1);
+    w.awake[1] = w.awake[2] = 0;
+    run(&w, 5, 2, NULL);
+    assert(w.shelter[0] == 0 && w.shelter[3] == 0 && w.shelter[1] == 1 && w.shelter[2] == 1);
+    // A long gap (focus, lock, hidden village) or reduced motion jumps to the present.
+    w = weatherFor(WX_CLEAR);
+    climateStep(&w, 0, 1, 0, 3);
+    w.target = WX_STORM;
+    climateStep(&w, 40, 1, 0, 3);
+    assert(w.level == 1 && w.shelter[0] == 1 && w.brolly[0] == 0);
+    w.target = WX_RAIN;
+    w.calm = 1;
+    climateStep(&w, 1 / 30.f, 1, 0, 3);
+    assert(w.kind == WX_RAIN && w.level == 1 && w.shelter[0] == 0 && w.brolly[0] == 1);
+    w.target = 9; // Unknown kinds fall back to clear.
+    climateStep(&w, 1 / 30.f, 1, 0, 3);
+    assert(w.kind == WX_CLEAR && w.brolly[0] == 0);
+    // Preview script: weather from 1 s to 8.5 s, a clear night turns to dawn at 8 s.
+    int light = 0;
+    assert(wxScript(WX_RAIN, .5f, &light) == WX_CLEAR && light == 1);
+    assert(wxScript(WX_STORM, 4, &light) == WX_STORM && wxScript(WX_FOG, 9, &light) == WX_CLEAR);
+    assert(wxScript(WX_CLEAR, 2, &light) == WX_CLEAR && light == 3);
+    wxScript(WX_CLEAR, 9, &light);
+    assert(light == 2);
+    // The whole storm preview fits: in by about 6 s, out again before 15 s.
+    for (int kind = WX_RAIN; kind < WX_KINDS; kind++) {
+        Climate p = weatherFor(WX_CLEAR);
+        float inside = -1, outside = -1;
+        for (int f = 0; f <= 450; f++) {
+            float t = f / 30.f;
+            p.target = wxScript(kind, t, &light);
+            climateStep(&p, f ? 1 / 30.f : 0, light, 0, 3);
+            if (p.shelter[0] == 1 && inside < 0)
+                inside = t;
+            if (inside >= 0 && p.shelter[0] == 0 && outside < 0)
+                outside = t;
+        }
+        if (wxHeavy(kind))
+            assert(inside > 0 && inside < 7 && outside > inside && outside < 15);
+        else
+            assert(inside < 0 && p.shelter[0] == 0);
+        assert(p.kind == WX_CLEAR && p.brolly[0] == 0);
+    }
+}
+// Weather never paints outside the landscape, keeps premultiplied pixels and
+// changes the picture for every kind at every zoom.
+static void skies(int width) {
+    int h = (width * PARK_H + 360) / 720, a = (width * 160 + 360) / 720;
+    size_t n = (size_t)width * h;
+    Art c = {.size = width, .rows = h, .scale = width / 720.f, .px = calloc(n, 4)};
+    Art actor = {.size = a, .scale = a / 180.f, .px = calloc((size_t)a * a, 4)};
+    uint32_t *base = malloc(n * 4), *plain = malloc(n * 4);
+    Guest users[] = {{3, 0, 0, 0}, {2, 1, 2, 0}, {3, 2, 1, 1}, {3, 1, 3, 2}};
+    int present[] = {1, 1, 1, 1};
+    for (int season = 0; season < 4; season++)
+        for (int light = 1; light <= 3; light++) {
+            c.season = season;
+            c.moon = light == 3 ? 1 + season * 25 : 0;
+            grove(&c, 3, light, 1, 0);
+            villageBase(&c, 5, 1, light);
+            memcpy(base, c.px, n * 4);
+            for (int kind = 0; kind < WX_KINDS; kind++) {
+                Climate w = weatherFor(kind);
+                if (light == 3)
+                    w.awake[1] = 0;
+                climateStep(&w, 0, light, 0, 3);
+                for (int k = 0; k < 2; k++) {
+                    float t = 3.3f + 7.1f * k;
+                    memcpy(c.px, base, n * 4);
+                    residents(&c, &actor, users, 0, 3, 1, light, t, 0);
+                    memcpy(plain, c.px, n * 4);
+                    memcpy(c.px, base, n * 4);
+                    skyVeil(&c, &w, light, t);
+                    homeGlow(&c, &w, present, light, 1, t);
+                    residentsIn(&c, &actor, users, 0, 3, 1, light, t, 0, &w);
+                    precipitation(&c, &w, light, t);
+                    if (kind || light == 3)
+                        assert(memcmp(plain, c.px, n * 4) != 0);
+                    for (size_t i = 0; i < n; i++)
+                        for (int ch = 0; ch < 24; ch += 8)
+                            assert(((c.px[i] >> ch) & 255) <= (c.px[i] >> 24));
+                    // Rain, fog and snow are masked by the scene: the transparent
+                    // desktop around the landscape stays exactly as it was.
+                    memcpy(c.px, base, n * 4);
+                    skyVeil(&c, &w, light, t);
+                    precipitation(&c, &w, light, t);
+                    for (size_t i = 0; i < n; i++)
+                        if (!(base[i] >> 24))
+                            assert(!c.px[i]);
+                }
+            }
+        }
+    // A moon phase changes only the night sky.
+    c.season = 0;
+    c.moon = 1;
+    grove(&c, 3, 3, 1, 0);
+    memcpy(base, c.px, n * 4);
+    c.moon = 51;
+    grove(&c, 3, 3, 1, 0);
+    assert(memcmp(base, c.px, n * 4) != 0);
+    c.moon = 1;
+    grove(&c, 3, 1, 1, 0);
+    memcpy(base, c.px, n * 4);
+    c.moon = 51;
+    grove(&c, 3, 1, 1, 0);
+    assert(memcmp(base, c.px, n * 4) == 0);
+    free(base);
+    free(plain);
+    free(c.px);
+    free(actor.px);
+}
 int main(void) {
     assert(previewLights(0) == 1 && previewLights(2) == 4 && previewLights(4.6f) == 8 &&
            previewLights(11) == 8);
@@ -239,6 +424,11 @@ int main(void) {
     int widths[] = {128, 496, 720, 1080, 1584};
     for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++)
         images(widths[i]);
+    climates();
+    for (unsigned i = 0; i < sizeof(widths) / sizeof(widths[0]); i++)
+        skies(widths[i]);
+    puts("OK: rain, storm, fog, blizzard, night and dawn climate; preview timeline; 600 weather frames "
+         "masked to the landscape across 5 sizes");
     puts("OK: catches, assists, relay, fire, trail, wood limits, 240 activity + 405 village + 810 growth "
          "frames across 5 "
          "sizes");

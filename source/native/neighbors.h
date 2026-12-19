@@ -71,22 +71,38 @@ static void initFriends(const wchar_t *folder) {
             friends.visits[a][b] = resident(a) && resident(b) && n <= 999999 ? (int)n : 0;
         }
 }
-static void villageLife(Art *scene, Art *buffer, float time, int light, int level) {
+// Residents follow their sleep shifts and the weather. A preview passes a weather
+// kind (0..4) so a clear night shows the night owl awake and the others asleep.
+static void villageLife(Art *scene, Art *buffer, float time, int light, int level, Climate *w, float dt,
+                        int preview) {
     Guest occupants[4] = {0};
-    int a, b, n = regulars(&a, &b), count = 0;
+    int a, b, n = regulars(&a, &b), count = 0, present[4] = {0};
     if (tucked)
         return;
     for (int i = 0; i < 4; i++)
         if (resident(i)) {
             Buddy *p = &family[i];
             occupants[i] = (Guest){p->parts, p->look, p->art.scarf, p->art.face};
+            present[i] = 1;
             count++;
         }
     if (!count) {
         occupants[0] = (Guest){3, 0, 0, 0};
         occupants[3] = (Guest){3, 1, 0, 0};
+        present[0] = present[3] = 1;
         a = 0;
         b = 3;
     }
-    residents(scene, buffer, occupants, a, b, n, light, time, level);
+    if (w) {
+        int hour = clockHour();
+        if (preview == WX_CLEAR)
+            hour = light == 3 ? 23 : 7;
+        else if (preview > 0)
+            hour = 14;
+        for (int i = 0; i < 4; i++)
+            w->awake[i] = count ? awakeAt(neighbors.people[i].shift, hour) : light != 3;
+        climateStep(w, dt, light, a, b);
+        homeGlow(scene, w, present, light, sceneLights, time);
+    }
+    residentsIn(scene, buffer, occupants, a, b, n, light, time, level, w);
 }

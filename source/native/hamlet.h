@@ -4,6 +4,7 @@
 static const float homeX[] = {207, 304, 412, 510};
 static const float homeY[] = {176, 156, 160, 180};
 static const float homeScale[] = {.94f, 1.11f, .89f, 1.f};
+#include "climate.h"
 static void winterHomes(Art *c, int lights, int light, int tower) {
     const unsigned color[] = {0xb84732, 0x177576, 0xa86b30, 0x64529b};
     unsigned snow = light == 1 ? 0xf8fdff : light == 2 ? 0xffe4d7 : 0xd9eeff;
@@ -82,12 +83,31 @@ static void mailFlight(Art *c, float t, int level) {
     if (level >= 5)
         robin(c, t);
 }
-// Use a smaller view into an existing actor buffer for village residents.
-static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, int walks, int light, float t,
-                      int level) {
-    if (light == 3)
+// Premultiplied paste with an extra opacity, for residents stepping indoors.
+static void pasteFaded(Art *dst, Art *src, float cx, float feet, float alpha) {
+    if (alpha >= .999f) {
+        paste7(dst, src, cx, feet);
         return;
-    Art mini = {.px = buffer->px, .size = (int)fmaxf(6, roundf(c->scale * 68))};
+    }
+    unsigned k = (unsigned)(clamp01(alpha) * 256);
+    if (!k)
+        return;
+    for (int i = 0; i < src->size * src->size; i++) {
+        uint32_t v = src->px[i], z = 0;
+        for (int j = 0; j < 32; j += 8)
+            z |= (((v >> j) & 255) * k >> 8) << j;
+        src->px[i] = z;
+    }
+    paste7(dst, src, cx, feet);
+}
+// Use a smaller view into an existing actor buffer for village residents.
+// Without a climate the original timeline is kept (previews, tests, night = indoors).
+static void residentsIn(Art *c, Art *buffer, const Guest guests[4], int a, int b, int walks, int light, float t,
+                        int level, const Climate *w) {
+    if (light == 3 && !w)
+        return;
+    int base = (int)fmaxf(6, roundf(c->scale * 68));
+    Art mini = {.px = buffer->px, .size = base};
     mini.scale = mini.size / 180.f;
     float phase = fmodf(t, 24.f);
     float meet = ease((phase - 2) / 6) - ease((phase - 14) / 7);
@@ -105,6 +125,16 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
         meet *= .22f;
         together = 0;
     }
+    // Fog keeps everyone close to home and slows their steps.
+    float mist = w && w->kind == WX_FOG ? ease(w->level) : 0, pace = 1 - .65f * mist;
+    meet *= 1 - .75f * mist;
+    together *= 1 - mist;
+    float away = 0;
+    if (w)
+        for (int i = 0; i < 4; i++)
+            if (guests[i].parts && (i == a || i == b))
+                away = fmaxf(away, w->shelter[i]);
+    together *= 1 - ease(away * 3);
     for (int i = 0; i < 4; i++) {
         if (!guests[i].parts)
             continue;
@@ -114,8 +144,8 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
             x += (360 - side * 41 - x) * meet;
             y += (222 - y) * meet;
         } else
-            x += 9 * sinf(t * .75f + i);
-        float hopping = partner ? hop8(6 * meet) : .28f * fabsf(cosf(t * .75f + i));
+            x += 9 * pace * sinf(t * .75f + i);
+        float hopping = partner ? hop8(6 * meet) * pace : .28f * pace * fabsf(cosf(t * .75f + i));
         int delivering = i == courier;
         if (delivering) {
             float go = ease((phase - .8f) / 5), home = ease((phase - 9.4f) / 5), path = go - home;
@@ -123,7 +153,7 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
             float dx = BOX_X - side * 31 - homeX[i], dy = 204 - homeY[i] - 19;
             x = homeX[i] + dx * path;
             y = homeY[i] + 19 + dy * path + 8 * arc7(path);
-            hopping = fabsf(sinf(phase * 5.2f)) * arc7(path);
+            hopping = fabsf(sinf(phase * 5.2f)) * arc7(path) * pace;
             for (int j = 1; j <= 8; j++) {
                 float amount = j * .11f;
                 if (amount < go && phase < 17)
@@ -132,9 +162,23 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
                          .8f * ease((17 - phase) / 4));
             }
         }
+        // Walk from wherever the resident is now to the door, then step inside.
+        float s = w ? w->shelter[i] : 0, walk = ease(s / WX_DOOR), enter = clamp01((s - WX_DOOR) / (1 - WX_DOOR));
+        int house = w ? w->host[i] : i;
+        float doorX = homeX[house], doorY = homeY[house] + 4;
+        float heading = doorX - x;
+        if (s > 0) {
+            x += (doorX - x) * walk;
+            y += (doorY - y) * walk;
+            hopping = hopping * (1 - walk) + (s < WX_DOOR ? 2.2f * fabsf(sinf(t * 6.5f + i)) * pace : 0);
+        }
+        if (enter >= 1)
+            continue;
+        mini.size = (int)fmaxf(6, roundf(base * (1 - .18f * enter)));
+        mini.scale = mini.size / 180.f;
         mini.scarf = guests[i].scarf;
         mini.face = guests[i].face;
-        mini.gazeX = partner ? side * .89f : sinf(t);
+        mini.gazeX = partner ? side * .89f : sinf(t * pace);
         mini.reach = partner ? side : i < 2 ? 1 : -1;
         mini.blink = fmodf(t + 1.73f * i, 4.3f) < .16f;
         mini.arm = (partner ? together : light == 2 ? .8f : 0) * (12 + 18 * sinf(t * 7 + i));
@@ -143,11 +187,25 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
             mini.gazeX = mini.reach * .95f;
             mini.arm = phase < 7.5f ? 19 : 11 * sinf(phase * 6);
         }
+        float open = w ? w->brolly[i] * (1 - enter) : 0;
+        int hand = mini.reach < 0 ? -1 : 1;
+        if (s > .02f && s < WX_DOOR && fabsf(heading) > 1) {
+            mini.gazeX = heading > 0 ? .9f : -.9f;
+            mini.reach = hand = heading > 0 ? 1 : -1;
+        }
+        if (open > .05f) {
+            // The umbrella arm stays raised; it holds the handle.
+            mini.arm = fmaxf(mini.arm, 14 * open);
+            mini.reach = hand;
+        }
         mini.lean = partner ? side * 6 * together : 0;
-        oval(c, x, y, 21, 3, 0x516880, 0x7699b6, .44f);
+        float feet = y - 5 * hopping;
+        oval(c, x, y, 21 * (1 - .3f * enter), 3, 0x516880, 0x7699b6, .44f * (1 - enter));
         drawSculpt(&mini, guests[i].parts, guests[i].parts, guests[i].look, 0, together * .52f, 0);
-        paste7(c, &mini, x, y - 5 * hopping);
-        if (delivering && phase < 7.6f) {
+        pasteFaded(c, &mini, x, feet, 1 - enter);
+        if (open > .02f)
+            umbrella(c, x, feet - (guests[i].parts == 3 ? 55 : 40), open, hand, brollyColor[i]);
+        if (delivering && phase < 7.6f && s <= 0) {
             float p = ease((phase - 6) / 1.6f);
             float px = x + 16 * side, py = y - 23 - 5 * hopping;
             envelope(c, px + (BOX_X - px) * p, py + (170 - py) * p - 10 * arc7(p), 1.05f - .8f * p);
@@ -161,6 +219,10 @@ static void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, 
             snowOrb(c, 342 + 36 * p, 193 - 23 * arc7(p), 6 * together, 6 * together);
         }
     }
+}
+static inline void residents(Art *c, Art *buffer, const Guest guests[4], int a, int b, int walks, int light, float t,
+                      int level) {
+    residentsIn(c, buffer, guests, a, b, walks, light, t, level, NULL);
 }
 
 // One ice lantern per completed session, filling the two sides of the snowy path.
